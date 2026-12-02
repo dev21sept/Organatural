@@ -1,0 +1,146 @@
+import { useEffect, useState } from 'react';
+import api from '../api/client';
+import StatusBadge from '../components/StatusBadge';
+
+const STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
+
+function formatMoney(n) {
+  return `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+}
+
+export default function Orders() {
+  const [orders, setOrders] = useState([]);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
+
+  const load = () => {
+    setLoading(true);
+    api
+      .get('/orders', { params: { search, status, page, limit: 10 } })
+      .then((res) => {
+        setOrders(res.data.orders);
+        setTotalPages(res.data.totalPages || 1);
+      })
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(load, [search, status, page]);
+
+  const updateStatus = async (order, newStatus) => {
+    await api.patch(`/orders/${order.id}/status`, { status: newStatus });
+    load();
+    if (selected?.id === order.id) setSelected({ ...selected, status: newStatus });
+  };
+
+  return (
+    <div>
+      <div className="toolbar">
+        <input
+          className="search-input"
+          placeholder="Search by order #, name or email…"
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+        />
+        <select className="search-input" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+          <option value="">All statuses</option>
+          {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </div>
+
+      <div className="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Order #</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Date</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && <tr><td colSpan={8} className="empty-state">Loading…</td></tr>}
+            {!loading && orders.length === 0 && (
+              <tr><td colSpan={8} className="empty-state">No orders found</td></tr>
+            )}
+            {!loading && orders.map((o) => (
+              <tr key={o.id}>
+                <td><strong>{o.orderNumber}</strong></td>
+                <td>{o.customerName}<br /><span style={{ color: '#888', fontSize: 12 }}>{o.customerEmail}</span></td>
+                <td>{o.items?.length || 0}</td>
+                <td>{formatMoney(o.totalAmount)}</td>
+                <td><span className={`badge badge-${o.paymentStatus === 'paid' ? 'paid' : 'pending'}`}>{o.paymentStatus}</span></td>
+                <td>
+                  <select
+                    value={o.status}
+                    onChange={(e) => updateStatus(o, e.target.value)}
+                    style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '4px 6px', fontSize: 13 }}
+                  >
+                    {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </td>
+                <td>{new Date(o.createdAt).toLocaleDateString('en-IN')}</td>
+                <td><button className="btn btn-outline btn-sm" onClick={() => setSelected(o)}>View</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {totalPages > 1 && (
+        <div className="pagination">
+          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+            <button key={p} className={p === page ? 'active' : ''} onClick={() => setPage(p)}>{p}</button>
+          ))}
+        </div>
+      )}
+
+      {selected && (
+        <div className="modal-overlay" onClick={() => setSelected(null)}>
+          <div className="modal" style={{ width: 480 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginTop: 0 }}>{selected.orderNumber}</h3>
+            <StatusBadge status={selected.status} />
+            <div style={{ margin: '14px 0', fontSize: 14 }}>
+              <div><strong>{selected.customerName}</strong></div>
+              <div style={{ color: '#777' }}>{selected.customerEmail} · {selected.customerPhone}</div>
+              <div style={{ marginTop: 8, color: '#555' }}>{selected.shippingAddress}</div>
+            </div>
+            <table>
+              <tbody>
+                {selected.items?.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.title}</td>
+                    <td>x{item.quantity}</td>
+                    <td>{formatMoney(item.price * item.quantity)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, fontWeight: 700 }}>
+              <span>Total</span><span>{formatMoney(selected.totalAmount)}</span>
+            </div>
+            <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
+              <button
+                className="btn btn-primary"
+                style={{ flex: 1 }}
+                onClick={async () => {
+                  const res = await api.get(`/orders/${selected.id}/invoice`, { responseType: 'blob' });
+                  const url = window.URL.createObjectURL(new Blob([res.data]));
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.setAttribute('download', `invoice-${selected.orderNumber}.pdf`);
+                  document.body.appendChild(link);
+                  link.click();
+                  link.remove();
+                }}
+              >
+                Download Invoice
+              </button>
+              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setSelected(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

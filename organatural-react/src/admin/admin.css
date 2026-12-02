@@ -1,0 +1,190 @@
+/* Admin panel styles. Everything is scoped under .admin-app so it never clashes with the storefront CSS. */
+.admin-app {
+  /* Same palette as the website: header slate #323841 + beige accents */
+  --bg: #f4f4f4;
+  --surface: #ffffff;
+  --border: #e3e4e6;
+  --text: #2b2c2d;
+  --text-muted: #6b6f76;
+  --primary: #323841;
+  --primary-light: #4a525e;
+  --primary-soft: #e8e9ec;
+  --accent: #c2b7ac;
+  --danger: #c0392b;
+  --warning: #d9892e;
+  --success: #2f8f4e;
+  --info: #2f6f9e;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(30, 34, 40, 0.04), 0 4px 16px rgba(30, 34, 40, 0.06);
+  font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+  font-size: 15px;
+  letter-spacing: normal;
+  line-height: 1.45;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Undo storefront typography inside admin */
+.admin-app h1, .admin-app h2, .admin-app h3, .admin-app h4 {
+  font-family: inherit; font-weight: 600; letter-spacing: normal; line-height: 1.3;
+}
+.admin-app h2 { font-size: 22px; }
+
+.admin-app .app-shell { display: flex; min-height: 100vh; }
+
+/* Sidebar */
+.admin-app .sidebar {
+  width: 240px; flex-shrink: 0; background: var(--primary); color: #f4f4f4;
+  display: flex; flex-direction: column; padding: 24px 16px;
+  position: sticky; top: 0; height: 100vh;
+}
+.admin-app .sidebar .brand { font-size: 20px; font-weight: 700; letter-spacing: 0.3px; margin-bottom: 32px; padding: 0 8px; }
+.admin-app .sidebar .brand span { color: var(--accent); }
+.admin-app .sidebar nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.admin-app .sidebar nav a {
+  display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 8px;
+  color: #d5d8de; font-size: 14.5px; font-weight: 500; cursor: pointer;
+}
+.admin-app .sidebar nav a:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.admin-app .sidebar nav a.active { background: var(--primary-light); color: #fff; }
+.admin-app .sidebar .store-link { color: #d5d8de; font-size: 14px; padding: 11px 14px; margin-bottom: 6px; }
+.admin-app .sidebar .store-link:hover { color: #fff; }
+.admin-app .sidebar .logout-btn {
+  background: rgba(255, 255, 255, 0.08); border: none; color: #f4f4f4;
+  padding: 11px 14px; border-radius: 8px; text-align: left; cursor: pointer; font-size: 14px;
+}
+.admin-app .sidebar .logout-btn:hover { background: rgba(255, 255, 255, 0.15); }
+
+/* Main content */
+.admin-app .main-content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.admin-app .topbar {
+  background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 28px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.admin-app .topbar h1 { font-size: 20px; margin: 0; }
+.admin-app .topbar .user-chip { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--text-muted); }
+.admin-app .topbar .avatar {
+  width: 32px; height: 32px; border-radius: 50%; background: var(--primary-soft); color: var(--primary);
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px;
+}
+.admin-app .page { padding: 28px; flex: 1; }
+
+/* Cards */
+.admin-app .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.admin-app .card-pad { padding: 20px 22px; }
+.admin-app .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px; margin-bottom: 24px; }
+.admin-app .stat-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow);
+}
+.admin-app .stat-card .label { font-size: 13px; color: var(--text-muted); font-weight: 500; }
+.admin-app .stat-card .value { font-size: 26px; font-weight: 700; margin-top: 6px; }
+.admin-app .stat-card .icon {
+  width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+  font-size: 18px; margin-bottom: 10px;
+}
+.admin-app .icon-green { background: #e5f3e8; color: var(--success); }
+.admin-app .icon-gold { background: #f1ece7; color: #8a7d70; }
+.admin-app .icon-blue { background: #e4eef7; color: var(--info); }
+.admin-app .icon-purple { background: #ece5f7; color: #6b4fa0; }
+.admin-app .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; }
+.admin-app .section-title { font-size: 16px; font-weight: 600; margin: 0 0 16px; }
+
+/* Tables */
+.admin-app table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.admin-app thead th {
+  text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--text-muted); font-weight: 600; padding: 10px 12px; border-bottom: 1px solid var(--border);
+}
+.admin-app tbody td { padding: 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.admin-app tbody tr:last-child td { border-bottom: none; }
+.admin-app tbody tr:hover { background: #f8f8f9; }
+
+/* Badges */
+.admin-app .badge {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; letter-spacing: normal; line-height: 1.3; background: #eee; color: #555;
+}
+.admin-app .badge-pending { background: #fdf0db; color: var(--warning); }
+.admin-app .badge-confirmed { background: #e4eef7; color: var(--info); }
+.admin-app .badge-processing { background: #ece5f7; color: #6b4fa0; }
+.admin-app .badge-shipped { background: #dfeaf6; color: #2a5f8f; }
+.admin-app .badge-delivered { background: #e2f3e5; color: var(--success); }
+.admin-app .badge-cancelled { background: #fbe4e1; color: var(--danger); }
+.admin-app .badge-active { background: #e2f3e5; color: var(--success); }
+.admin-app .badge-draft { background: #eee; color: #777; }
+.admin-app .badge-blocked { background: #fbe4e1; color: var(--danger); }
+.admin-app .badge-paid { background: #e2f3e5; color: var(--success); }
+
+/* Forms */
+.admin-app .form-row { margin-bottom: 16px; }
+.admin-app .form-row label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--text); }
+.admin-app input, .admin-app select, .admin-app textarea { font-family: inherit; letter-spacing: normal; }
+.admin-app .form-row input, .admin-app .form-row select, .admin-app .form-row textarea {
+  width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+  font-size: 14px; background: #fff; color: var(--text);
+}
+.admin-app .form-row input:focus, .admin-app .form-row select:focus, .admin-app .form-row textarea:focus {
+  outline: none; border-color: var(--primary-light); box-shadow: none;
+}
+.admin-app .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 18px; }
+
+/* Buttons */
+.admin-app .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 0;
+  padding: 10px 18px; border-radius: 8px; border: none; cursor: pointer; font-family: inherit;
+  font-size: 14px; font-weight: 600; letter-spacing: normal; transition: all .15s; box-shadow: none;
+}
+.admin-app .btn-primary { background: var(--primary); color: #fff; }
+.admin-app .btn-primary:hover { background: var(--primary-light); }
+.admin-app .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+.admin-app .btn-outline:hover { background: #f1f2f4; box-shadow: none; }
+.admin-app .btn-danger { background: #fdecea; color: var(--danger); }
+.admin-app .btn-danger:hover { background: #f9d9d5; }
+.admin-app .btn-sm { padding: 6px 12px; font-size: 13px; }
+.admin-app .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.admin-app .toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; gap: 12px; flex-wrap: wrap; }
+.admin-app .search-input { padding: 9px 14px; border-radius: 8px; border: 1px solid var(--border); font-size: 14px; min-width: 260px; }
+
+/* Login */
+.admin-app .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--primary); padding: 20px; }
+.admin-app .login-card { width: 380px; max-width: 100%; background: #fff; border-radius: 16px; padding: 36px 32px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }
+.admin-app .login-card h2 { margin: 0 0 4px; font-size: 22px; }
+.admin-app .login-card p.sub { color: var(--text-muted); margin: 0 0 24px; font-size: 14px; }
+.admin-app .error-text { color: var(--danger); font-size: 13.5px; margin-bottom: 12px; }
+
+/* Images */
+.admin-app .image-upload-grid { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.admin-app .image-thumb { position: relative; width: 84px; height: 84px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+.admin-app .image-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.admin-app .image-thumb .remove-btn {
+  position: absolute; top: 2px; right: 2px; background: rgba(0, 0, 0, 0.6); color: #fff;
+  border: none; border-radius: 50%; width: 20px; height: 20px; font-size: 12px; cursor: pointer; line-height: 1;
+}
+.admin-app .upload-box {
+  width: 84px; height: 84px; border: 1.5px dashed var(--border); border-radius: 8px;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text-muted); font-size: 24px;
+}
+
+.admin-app .pagination { display: flex; gap: 6px; justify-content: flex-end; margin-top: 16px; }
+.admin-app .pagination button { border: 1px solid var(--border); background: #fff; border-radius: 6px; padding: 6px 11px; cursor: pointer; font-size: 13px; }
+.admin-app .pagination button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.admin-app .pagination button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.admin-app .empty-state { text-align: center; padding: 60px 20px; color: var(--text-muted); }
+
+.admin-app .modal-overlay {
+  position: fixed; inset: 0; background: rgba(30, 34, 40, 0.45); display: flex; align-items: center; justify-content: center; z-index: 50;
+}
+.admin-app .modal { background: #fff; border-radius: var(--radius); padding: 24px; width: 420px; max-width: 90vw; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3); }
+
+@media (max-width: 860px) {
+  .admin-app .app-shell { flex-direction: column; }
+  .admin-app .sidebar { width: 100%; height: auto; position: static; padding: 14px; }
+  .admin-app .sidebar .brand { margin-bottom: 12px; }
+  .admin-app .sidebar nav { flex-direction: row; flex-wrap: wrap; }
+  .admin-app .grid-2, .admin-app .form-grid { grid-template-columns: 1fr; }
+  .admin-app .page { padding: 16px; }
+  .admin-app .search-input { min-width: 0; width: 100%; }
+}

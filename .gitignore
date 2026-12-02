@@ -1,0 +1,28 @@
+# Secrets — never commit real env files, only the .example ones.
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependencies
+**/node_modules/
+
+# Build output
+organatural-react/dist/
+organatural-react/dist-ssr/
+
+# Raw customer data dumps (names, emails, phone numbers, addresses) — used once to seed the
+# database via npm run import:orders / import:customers, kept locally, never pushed.
+backend/src/utils/data/orders_export_1.csv
+backend/src/utils/data/customers_export.csv
+
+# Uploaded files (product images, invoices, etc.) — provisioned on the server, not versioned.
+backend/uploads/*
+!backend/uploads/.gitkeep
+!backend/uploads/products/.gitkeep
+
+# Editor / OS noise
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.log
