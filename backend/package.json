@@ -10,7 +10,8 @@
     "seed": "node src/utils/seed.js",
     "import:products": "node src/utils/importProducts.js",
     "import:orders": "node src/utils/importOrders.js",
-    "import:customers": "node src/utils/importCustomers.js"
+    "import:customers": "node src/utils/importCustomers.js",
+    "build:admin": "npm --prefix ../organatural-react install && npm --prefix ../organatural-react run build && node scripts/copy-admin-build.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
