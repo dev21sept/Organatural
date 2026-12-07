@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 import StatusBadge from '../components/StatusBadge';
+import Pagination from '../components/Pagination';
 
 const STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
 
@@ -13,22 +14,25 @@ export default function Orders() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
 
   const load = () => {
     setLoading(true);
     api
-      .get('/orders', { params: { search, status, page, limit: 10 } })
+      .get('/orders', { params: { search, status, page, limit } })
       .then((res) => {
         setOrders(res.data.orders);
         setTotalPages(res.data.totalPages || 1);
+        setTotal(res.data.total || 0);
       })
       .finally(() => setLoading(false));
   };
 
-  useEffect(load, [search, status, page]);
+  useEffect(load, [search, status, page, limit]);
 
   const updateStatus = async (order, newStatus) => {
     await api.patch(`/orders/${order.id}/status`, { status: newStatus });
@@ -87,13 +91,14 @@ export default function Orders() {
         </table>
       </div>
 
-      {totalPages > 1 && (
-        <div className="pagination">
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-            <button key={p} className={p === page ? 'active' : ''} onClick={() => setPage(p)}>{p}</button>
-          ))}
-        </div>
-      )}
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        limit={limit}
+        onLimitChange={(l) => { setLimit(l); setPage(1); }}
+        total={total}
+      />
 
       {selected && (
         <div className="modal-overlay" onClick={() => setSelected(null)}>

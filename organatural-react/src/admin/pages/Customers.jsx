@@ -1,25 +1,29 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
+import Pagination from '../components/Pagination';
 
 export default function Customers() {
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const load = () => {
     setLoading(true);
     api
-      .get('/customers', { params: { search, page, limit: 12 } })
+      .get('/customers', { params: { search, page, limit } })
       .then((res) => {
         setCustomers(res.data.customers);
         setTotalPages(res.data.totalPages || 1);
+        setTotal(res.data.total || 0);
       })
       .finally(() => setLoading(false));
   };
 
-  useEffect(load, [search, page]);
+  useEffect(load, [search, page, limit]);
 
   const toggleStatus = async (c) => {
     const next = c.status === 'active' ? 'blocked' : 'active';
@@ -66,13 +70,14 @@ export default function Customers() {
         </table>
       </div>
 
-      {totalPages > 1 && (
-        <div className="pagination">
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-            <button key={p} className={p === page ? 'active' : ''} onClick={() => setPage(p)}>{p}</button>
-          ))}
-        </div>
-      )}
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        limit={limit}
+        onLimitChange={(l) => { setLimit(l); setPage(1); }}
+        total={total}
+      />
     </div>
   );
 }

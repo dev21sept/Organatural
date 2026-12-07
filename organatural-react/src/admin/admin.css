@@ -167,10 +167,17 @@
   display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text-muted); font-size: 24px;
 }
 
-.admin-app .pagination { display: flex; gap: 6px; justify-content: flex-end; margin-top: 16px; }
-.admin-app .pagination button { border: 1px solid var(--border); background: #fff; border-radius: 6px; padding: 6px 11px; cursor: pointer; font-size: 13px; }
-.admin-app .pagination button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-.admin-app .pagination button:disabled { opacity: 0.5; cursor: not-allowed; }
+.admin-app .pagination {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 12px; margin-top: 16px;
+}
+.admin-app .pagination-size { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); }
+.admin-app .pagination-size select { border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 13px; background: #fff; }
+.admin-app .pagination-pages { display: flex; gap: 6px; margin-left: auto; }
+.admin-app .pagination-pages button { border: 1px solid var(--border); background: #fff; border-radius: 6px; padding: 6px 11px; min-width: 34px; cursor: pointer; font-size: 13px; }
+.admin-app .pagination-pages button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.admin-app .pagination-pages button:disabled { opacity: 0.5; cursor: not-allowed; }
+.admin-app .pagination-dots { padding: 6px 2px; color: var(--text-muted); font-size: 13px; }
 
 .admin-app .empty-state { text-align: center; padding: 60px 20px; color: var(--text-muted); }
 

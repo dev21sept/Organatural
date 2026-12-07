@@ -1,18 +1,18 @@
-// Shiprocket (Fastrr) Checkout handles the checkout UI, address collection and OTP login on
-// the storefront. When a shopper finishes checking out there, Shiprocket calls this webhook so
-// we can record the order on our side (admin panel, stock, invoices, confirmation emails).
+// Shiprocket (Fastrr) Checkout integration.
+// Spec: https://documenter.getpostman.com/view/25617008/2sB34bL3ig
 //
-// IMPORTANT — read this before touching field mappings:
-// Shiprocket does not publish an official schema for this webhook, so `normalizePayload` below
-// guesses at common field-name variants (snake_case order fields, nested `customer`/`billing_*`,
-// `order_items`/`line_items`, etc). Every payload we receive — matched or not — is written to
-// uploads/shiprocket-logs/ so a mapping mistake never loses data: once you've taken a real test
-// order, open the newest file in that folder, compare it against `normalizePayload`, and adjust
-// the field names there to match exactly what Shiprocket actually sent.
+// Two directions:
+//  - handleWebhook: Shiprocket -> us, when a checkout session finishes (POST to our
+//    registered webhook URL). We record the order.
+//  - createCheckoutToken: us -> Shiprocket, called from the frontend's Buy Now / Proceed to
+//    Checkout click, to get a one-time `token` that the Shiprocket checkout-ui.js widget uses
+//    to open the hosted checkout (see HeadlessCheckout.addToCart in the frontend code).
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { sequelize, Order, OrderItem, Product, Customer } = require('../models');
+const shiprocketClient = require('../config/shiprocketClient');
+const { getVariantId, parseVariantId, effectiveVariants } = require('../utils/shiprocketCatalog');
 const { sendMail } = require('../utils/mailer');
 const { generateInvoiceBuffer } = require('../utils/invoice');
 
@@ -21,8 +21,7 @@ const LOG_DIR = path.join(__dirname, '..', '..', 'uploads', 'shiprocket-logs');
 function logPayload(label, data) {
   try {
     fs.mkdirSync(LOG_DIR, { recursive: true });
-    const file = path.join(LOG_DIR, `${Date.now()}-${label}.json`);
-    fs.writeFileSync(file, JSON.stringify(data, null, 2));
+    fs.writeFileSync(path.join(LOG_DIR, `${Date.now()}-${label}.json`), JSON.stringify(data, null, 2));
   } catch (err) {
     console.error('Failed to write Shiprocket webhook log:', err.message);
   }
@@ -36,108 +35,40 @@ function safeCompare(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-// Header name is unconfirmed by Shiprocket's own docs (see file header note) — this accepts the
-// `X-Api-HMAC-SHA256` convention other Fastrr integrations use, as base64 or hex, over the raw body.
+// Per the spec: "X-Api-HMAC-SHA256 (HMAC SHA256 in Base64 calculated using Api Secret)".
 function verifySignature(req) {
   const secret = process.env.SHIPROCKET_CHECKOUT_API_SECRET;
   if (!secret) return false; // fail closed: never accept an unverifiable webhook
-
-  const signature = req.get('x-api-hmac-sha256') || req.get('x-shiprocket-signature') || req.get('x-api-signature');
+  const signature = req.get('x-api-hmac-sha256');
   if (!signature) return false;
-
   const raw = req.rawBody || Buffer.from(JSON.stringify(req.body || {}));
-  const base64 = crypto.createHmac('sha256', secret).update(raw).digest('base64');
-  const hex = crypto.createHmac('sha256', secret).update(raw).digest('hex');
-
-  return safeCompare(signature, base64) || safeCompare(signature, hex);
-}
-
-function num(v, fallback = 0) {
-  const n = parseFloat(v);
-  return Number.isFinite(n) ? n : fallback;
-}
-
-function pick(obj, keys) {
-  for (const k of keys) {
-    if (obj && obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k];
-  }
-  return undefined;
+  const expected = crypto.createHmac('sha256', secret).update(raw).digest('base64');
+  return safeCompare(signature, expected);
 }
 
 function formatAddress(addr) {
-  if (!addr) return null;
-  if (typeof addr === 'string') return addr;
-  const parts = [
-    pick(addr, ['name', 'full_name']),
-    pick(addr, ['address', 'address1', 'line1', 'street']),
-    pick(addr, ['address2', 'line2']),
-    [pick(addr, ['city']), pick(addr, ['state', 'province']), pick(addr, ['pincode', 'zip', 'postcode'])]
-      .filter(Boolean).join(', '),
-    pick(addr, ['country']),
-    pick(addr, ['phone']) ? `Phone: ${pick(addr, ['phone'])}` : null,
+  if (!addr) return 'N/A';
+  const name = [addr.first_name, addr.last_name].filter(Boolean).join(' ');
+  const lines = [
+    name,
+    [addr.line1, addr.line2].filter(Boolean).join(', '),
+    addr.landmark,
+    [addr.city, addr.state, addr.pincode].filter(Boolean).join(', '),
+    addr.country,
+    addr.phone ? `Phone: ${addr.phone}` : null,
   ].filter(Boolean);
-  return parts.join('\n');
+  return lines.join('\n');
 }
 
-// Best-effort normalisation of an unconfirmed webhook shape into the fields our Order model needs.
-function normalizePayload(body) {
-  const order = body.order || body.data || body;
-  const customer = order.customer || {};
-  const billing = order.billing_address || order.billing || {};
-  const shipping = order.shipping_address || order.shipping || billing;
-
-  const orderRef = pick(order, ['order_id', 'order_number', 'id', 'orderId', 'reference_id']);
-
-  const customerName = pick(customer, ['name', 'full_name'])
-    || pick(billing, ['name', 'full_name'])
-    || [pick(order, ['first_name']), pick(order, ['last_name'])].filter(Boolean).join(' ')
-    || pick(order, ['customer_name'])
-    || 'Shiprocket Customer';
-
-  const customerEmail = pick(customer, ['email'])
-    || pick(order, ['email', 'customer_email'])
-    || 'no-email@organatural.in';
-
-  const customerPhone = pick(customer, ['phone', 'mobile'])
-    || pick(order, ['phone', 'mobile', 'customer_phone'])
-    || pick(shipping, ['phone'])
-    || null;
-
-  const rawItems = order.order_items || order.line_items || order.items || [];
-  const items = rawItems.map((item) => ({
-    title: pick(item, ['name', 'title', 'product_name']) || 'Item',
-    sku: pick(item, ['sku', 'variant_sku']) || null,
-    price: num(pick(item, ['price', 'selling_price', 'unit_price'])),
-    quantity: parseInt(pick(item, ['quantity', 'qty', 'units']) || 1, 10) || 1,
-  }));
-
-  const subtotal = num(pick(order, ['sub_total', 'subtotal', 'order_subtotal']),
-    items.reduce((s, i) => s + i.price * i.quantity, 0));
-  const shippingFee = num(pick(order, ['shipping_charges', 'shipping_fee', 'shipping']));
-  const discount = num(pick(order, ['total_discount', 'discount', 'discount_amount']));
-  const totalAmount = num(pick(order, ['total', 'order_total', 'total_amount', 'grand_total']),
-    subtotal + shippingFee - discount);
-
-  const paymentMethodRaw = String(pick(order, ['payment_method', 'paymentMethod']) || '').toLowerCase();
-  const paymentMethod = paymentMethodRaw.includes('cod') ? 'cod' : 'online';
-  const paymentStatusRaw = String(pick(order, ['payment_status', 'paymentStatus']) || '').toLowerCase();
-  const paymentStatus = paymentStatusRaw.includes('paid') ? 'paid' : (paymentMethod === 'cod' ? 'pending' : 'pending');
-
-  return {
-    orderRef: orderRef ? String(orderRef) : null,
-    customerName,
-    customerEmail,
-    customerPhone,
-    shippingAddress: formatAddress(shipping) || formatAddress(billing) || 'N/A',
-    items,
-    subtotal,
-    shippingFee,
-    discount,
-    totalAmount,
-    paymentMethod,
-    paymentStatus,
-    couponCode: pick(order, ['coupon_code', 'discount_code']) || null,
-  };
+// payment_type: CASH_ON_DELIVERY / PREPAID. payment_status: Pending / Success / Failed.
+function mapPaymentMethod(paymentType) {
+  return String(paymentType).toUpperCase() === 'CASH_ON_DELIVERY' ? 'cod' : 'online';
+}
+function mapPaymentStatus(paymentStatus) {
+  const v = String(paymentStatus || '').toLowerCase();
+  if (v === 'success') return 'paid';
+  if (v === 'failed') return 'failed';
+  return 'pending';
 }
 
 exports.handleWebhook = async (req, res) => {
@@ -145,80 +76,92 @@ exports.handleWebhook = async (req, res) => {
   logPayload(verified ? 'verified' : 'UNVERIFIED', { headers: req.headers, body: req.body });
 
   if (!verified) {
-    console.warn('Rejected Shiprocket webhook: missing/invalid signature. Check SHIPROCKET_CHECKOUT_API_SECRET and the signature header name — see uploads/shiprocket-logs for what was received.');
+    console.warn('Rejected Shiprocket webhook: missing/invalid X-Api-HMAC-SHA256 signature.');
     return res.status(401).json({ message: 'Invalid signature' });
+  }
+
+  const payload = req.body || {};
+
+  // status: CREATED / INITIATED / FAILED / SUCCESS. Only SUCCESS is a real, final order —
+  // the others are checkout-session states we don't need to record (webhooks "may be sent
+  // more than once", and we'll get a SUCCESS one once the order actually completes).
+  if (payload.status !== 'SUCCESS') {
+    return res.status(200).json({ received: true, ignored: payload.status || 'no-status' });
   }
 
   const t = await sequelize.transaction();
   try {
-    const parsed = normalizePayload(req.body || {});
-
-    if (!parsed.items.length) {
+    const orderRef = payload.order_id || payload.platform_order_id;
+    if (!orderRef) {
       await t.rollback();
-      console.error('Shiprocket webhook had no line items — see uploads/shiprocket-logs to fix normalizePayload.');
-      return res.status(422).json({ message: 'No line items in payload' });
+      return res.status(422).json({ message: 'Missing order_id' });
     }
+    const orderNumber = `SR-${orderRef}`;
 
-    const orderNumber = parsed.orderRef ? `SR-${parsed.orderRef}` : `SR-${Date.now()}`;
-
-    // Webhooks get retried — if we've already recorded this order, just acknowledge it.
     const existing = await Order.findOne({ where: { orderNumber }, transaction: t });
     if (existing) {
       await t.commit();
       return res.status(200).json({ received: true, duplicate: true, orderId: existing.id });
     }
 
-    // Link (or create) a lead so this customer shows up under Admin > Customers.
-    let customer = await Customer.findOne({ where: { email: parsed.customerEmail }, transaction: t });
-    if (!customer && parsed.customerEmail !== 'no-email@organatural.in') {
-      const [first, ...rest] = parsed.customerName.split(' ');
+    const shipping = payload.shipping_address || {};
+    const customerName = [shipping.first_name, shipping.last_name].filter(Boolean).join(' ') || 'Shiprocket Customer';
+    const customerEmail = payload.email || shipping.email || 'no-email@organatural.in';
+    const customerPhone = payload.phone || shipping.phone || null;
+
+    let customer = await Customer.findOne({ where: { email: customerEmail }, transaction: t });
+    if (!customer && customerEmail !== 'no-email@organatural.in') {
+      const [first, ...rest] = customerName.split(' ');
       customer = await Customer.create({
         firstName: first || 'Customer',
         lastName: rest.join(' ') || null,
-        email: parsed.customerEmail,
-        phone: parsed.customerPhone,
+        email: customerEmail,
+        phone: customerPhone,
         password: null,
         status: 'active',
         source: 'shiprocket',
       }, { transaction: t });
     }
 
-    const products = await Product.findAll({ transaction: t });
-    const byTitle = new Map(products.map((p) => [p.title.toLowerCase().trim(), p]));
-    const bySku = new Map(products.filter((p) => p.sku).map((p) => [p.sku.toLowerCase().trim(), p]));
+    const cartItems = payload.cart_data?.items || [];
+    const productIds = [...new Set(cartItems.map((i) => parseVariantId(i.variant_id).productId))];
+    const products = await Product.findAll({ where: { id: productIds }, transaction: t });
+    const productsById = new Map(products.map((p) => [p.id, p]));
+
+    const totalAmount = Number(payload.total_amount_payable ?? payload.subtotal_price ?? 0);
+    const subtotal = Number(payload.subtotal_price ?? totalAmount);
 
     const order = await Order.create({
       orderNumber,
       customerId: customer ? customer.id : null,
-      customerName: parsed.customerName,
-      customerEmail: parsed.customerEmail,
-      customerPhone: parsed.customerPhone,
-      shippingAddress: parsed.shippingAddress,
-      subtotal: parsed.subtotal,
-      shippingFee: parsed.shippingFee,
-      discount: parsed.discount,
-      couponCode: parsed.couponCode,
-      totalAmount: parsed.totalAmount,
-      paymentMethod: parsed.paymentMethod,
-      paymentStatus: parsed.paymentStatus,
+      customerName,
+      customerEmail,
+      customerPhone,
+      shippingAddress: formatAddress(shipping) || formatAddress(payload.billing_address) || 'N/A',
+      subtotal,
+      shippingFee: Number(payload.shipping_charges || 0),
+      discount: Number(payload.total_discount || 0),
+      couponCode: payload.coupon_codes?.[0] || null,
+      totalAmount,
+      paymentMethod: mapPaymentMethod(payload.payment_type),
+      paymentStatus: mapPaymentStatus(payload.payment_status),
       status: 'confirmed',
       channel: 'shiprocket',
-      shiprocketOrderRef: parsed.orderRef,
+      shiprocketOrderRef: String(orderRef),
     }, { transaction: t });
 
-    const itemRows = parsed.items.map((item) => {
-      const idx = item.title.lastIndexOf(' - ');
-      const base = idx === -1 ? item.title : item.title.slice(0, idx);
-      const variant = idx === -1 ? null : item.title.slice(idx + 3).trim();
-      const product = (item.sku && bySku.get(item.sku.toLowerCase().trim()))
-        || byTitle.get(base.toLowerCase().trim());
+    const itemRows = cartItems.map((item) => {
+      const { productId, index } = parseVariantId(item.variant_id);
+      const product = productsById.get(productId);
+      const variant = product ? effectiveVariants(product)[index] : null;
+      const unitPrice = variant ? Number(variant.discountPrice ?? variant.price ?? 0) : 0;
       return {
         orderId: order.id,
         productId: product ? product.id : null,
-        title: item.title,
-        variant,
-        price: item.price,
-        quantity: item.quantity,
+        title: product ? (variant && variant.name !== 'Default' ? `${product.title} - ${variant.name}` : product.title) : `Item (variant ${item.variant_id})`,
+        variant: variant ? variant.name : null,
+        price: unitPrice,
+        quantity: Number(item.quantity) || 1,
       };
     });
     await OrderItem.bulkCreate(itemRows, { transaction: t });
@@ -244,8 +187,45 @@ exports.handleWebhook = async (req, res) => {
   } catch (err) {
     await t.rollback();
     console.error('Shiprocket webhook processing failed:', err);
-    // 500 so Shiprocket's dashboard shows/retries the delivery; the raw payload is already
-    // logged above, so nothing is lost even if this needs a code fix before it can succeed.
     res.status(500).json({ message: 'Failed to process order', error: err.message });
+  }
+};
+
+// Called by our own frontend (not Shiprocket) when the shopper clicks Buy Now / Proceed to
+// Checkout. We mint the checkout token server-side because it requires our API secret, which
+// must never reach the browser.
+exports.createCheckoutToken = async (req, res) => {
+  try {
+    const { items, redirectUrl } = req.body;
+    if (!Array.isArray(items) || !items.length) {
+      return res.status(400).json({ message: 'items is required' });
+    }
+
+    const products = await Product.findAll({ where: { id: items.map((i) => i.productId) } });
+    const byId = new Map(products.map((p) => [p.id, p]));
+
+    const cartItems = items.map((item) => {
+      const product = byId.get(item.productId);
+      if (!product) throw Object.assign(new Error(`Product ${item.productId} not found`), { status: 404 });
+      const variants = effectiveVariants(product);
+      const index = item.variant ? variants.findIndex((v) => v.name === item.variant) : 0;
+      const variantIndex = index === -1 ? 0 : index;
+      return { variant_id: String(getVariantId(product.id, variantIndex)), quantity: Number(item.quantity) || 1 };
+    });
+
+    const result = await shiprocketClient.post('/api/v1/access-token/checkout', {
+      cart_data: { items: cartItems, custom_attributes: {}, mobile_app: false },
+      redirect_url: redirectUrl || `${process.env.CLIENT_URL?.split(',')[0] || ''}/order-success?via=shiprocket`,
+      timestamp: new Date().toISOString(),
+    });
+
+    res.json({
+      token: result.result.token,
+      expiresAt: result.result.expires_at,
+      shiprocketOrderId: result.result.data?.order_id,
+    });
+  } catch (err) {
+    console.error('Failed to create Shiprocket checkout token:', err.body || err.message);
+    res.status(err.status || 500).json({ message: 'Failed to start Shiprocket checkout', error: err.message });
   }
 };

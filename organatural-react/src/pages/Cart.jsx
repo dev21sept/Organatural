@@ -6,6 +6,7 @@ import { assetUrl } from '../api/client';
 import api from '../api/client';
 import { formatMoney } from '../utils/money';
 import { SITE } from '../siteConfig';
+import { startShiprocketCheckout } from '../utils/shiprocketCheckout';
 
 export default function Cart() {
   const { items, updateQuantity, removeItem, subtotal, clearCart } = useCart();
@@ -203,7 +204,22 @@ export default function Cart() {
         {couponError && <div className="error-text" style={{ marginTop: -6 }}>{couponError}</div>}
 
         {!showCheckout ? (
-          <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} onClick={() => setShowCheckout(true)}>
+          <button
+            className="btn btn-primary btn-block"
+            style={{ marginTop: 16 }}
+            onClick={async (event) => {
+              try {
+                await startShiprocketCheckout({
+                  event,
+                  items,
+                  fallbackUrl: `${window.location.origin}/cart?checkout=1`,
+                });
+              } catch (err) {
+                console.error('Shiprocket checkout unavailable, using our own checkout instead:', err);
+                setShowCheckout(true);
+              }
+            }}
+          >
             Proceed to Checkout
           </button>
         ) : (

@@ -7,6 +7,7 @@ import { useWishlist } from '../context/WishlistContext';
 import StarRating from '../components/StarRating';
 import ProductCard from '../components/ProductCard';
 import { formatMoney, getVariants, priceOf } from '../utils/money';
+import { startShiprocketCheckout } from '../utils/shiprocketCheckout';
 
 export default function ProductDetail() {
   const { slug } = useParams();
@@ -82,9 +83,20 @@ export default function ProductDetail() {
 
   const handleAddToCart = () => addItem(product, quantity, variant);
 
-  const handleBuyNow = () => {
-    addItem(product, quantity, variant);
-    navigate('/cart?checkout=1');
+  const handleBuyNow = async (event) => {
+    try {
+      await startShiprocketCheckout({
+        event,
+        items: [{ productId: product.id, variant: variant?.name || null, quantity }],
+        fallbackUrl: `${window.location.origin}/cart`,
+      });
+    } catch (err) {
+      // Shiprocket script not loaded / checkout-token API failed — fall back to our own checkout
+      // rather than leaving the shopper stuck.
+      console.error('Shiprocket checkout unavailable, using our own checkout instead:', err);
+      addItem(product, quantity, variant);
+      navigate('/cart?checkout=1');
+    }
   };
 
   const handleWishlist = () => {
