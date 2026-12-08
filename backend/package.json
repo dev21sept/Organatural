@@ -11,6 +11,7 @@
     "import:products": "node src/utils/importProducts.js",
     "import:orders": "node src/utils/importOrders.js",
     "import:customers": "node src/utils/importCustomers.js",
+    "db:cleanup-indexes": "node src/utils/cleanupDuplicateIndexes.js",
     "build:admin": "npm --prefix ../organatural-react install && npm --prefix ../organatural-react run build && node scripts/copy-admin-build.js"
   },
   "dependencies": {

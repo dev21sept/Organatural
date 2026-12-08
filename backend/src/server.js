@@ -10,7 +10,9 @@ async function start() {
     await sequelize.authenticate();
     console.log('Database connected.');
 
-    await sequelize.sync({ alter: true });
+    // Avoid `sync({ alter: true })` on MySQL: Sequelize repeatedly appends duplicate
+    // UNIQUE indexes (e.g. email_2, email_3, ...) on every restart until MySQL's 64-key limit.
+    await sequelize.sync();
     console.log('Models synced.');
 
     app.listen(PORT, () => {

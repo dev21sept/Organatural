@@ -23,7 +23,7 @@ async function getCategoryId(name) {
 
 async function run() {
   await sequelize.authenticate();
-  await sequelize.sync({ alter: true });
+  await sequelize.sync();
 
   // The file lists products oldest -> newest, so the storefront (sorted newest first)
   // shows them in the same order as the live "Featured collection".

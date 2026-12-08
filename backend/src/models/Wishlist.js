@@ -8,7 +8,7 @@ const Wishlist = sequelize.define('Wishlist', {
 }, {
   tableName: 'wishlists',
   timestamps: true,
-  indexes: [{ unique: true, fields: ['customerId', 'productId'] }],
+  indexes: [{ unique: true, name: 'uq_wishlists_customer_product', fields: ['customerId', 'productId'] }],
 });
 
 module.exports = Wishlist;

@@ -3,7 +3,7 @@ const sequelize = require('../config/db');
 
 const Coupon = sequelize.define('Coupon', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-  code: { type: DataTypes.STRING, allowNull: false, unique: true },
+  code: { type: DataTypes.STRING, allowNull: false, unique: 'uq_coupons_code' },
   type: { type: DataTypes.ENUM('percentage', 'fixed'), allowNull: false, defaultValue: 'percentage' },
   value: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
   minOrderAmount: { type: DataTypes.DECIMAL(10, 2), defaultValue: 0 },

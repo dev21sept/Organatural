@@ -4,7 +4,7 @@ const sequelize = require('../config/db');
 const Product = sequelize.define('Product', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
   title: { type: DataTypes.STRING, allowNull: false },
-  slug: { type: DataTypes.STRING, allowNull: false, unique: true },
+  slug: { type: DataTypes.STRING, allowNull: false, unique: 'uq_products_slug' },
   description: { type: DataTypes.TEXT, allowNull: true },
   categoryId: { type: DataTypes.INTEGER, allowNull: true },
 

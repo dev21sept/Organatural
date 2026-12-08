@@ -66,7 +66,7 @@ function normalizePhone(v) {
 
 async function run() {
   await sequelize.authenticate();
-  await sequelize.sync({ alter: true });
+  await sequelize.sync();
 
   const csvText = fs.readFileSync(CSV_PATH, 'utf8');
   const records = toRecords(parseCsv(csvText));

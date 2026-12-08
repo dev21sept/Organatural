@@ -5,7 +5,7 @@ const Customer = sequelize.define('Customer', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
   firstName: { type: DataTypes.STRING, allowNull: false },
   lastName: { type: DataTypes.STRING, allowNull: true },
-  email: { type: DataTypes.STRING, allowNull: false, unique: true },
+  email: { type: DataTypes.STRING, allowNull: false, unique: 'uq_customers_email' },
   phone: { type: DataTypes.STRING, allowNull: true },
   // Null for imported leads (no website account yet) — they only ever placed an order/signed up
   // as a Shopify customer. A lead with no password simply can't log in; see authController.

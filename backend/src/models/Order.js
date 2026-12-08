@@ -3,7 +3,7 @@ const sequelize = require('../config/db');
 
 const Order = sequelize.define('Order', {
   id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-  orderNumber: { type: DataTypes.STRING, allowNull: false, unique: true },
+  orderNumber: { type: DataTypes.STRING, allowNull: false, unique: 'uq_orders_order_number' },
   customerId: { type: DataTypes.INTEGER, allowNull: true },
 
   customerName: { type: DataTypes.STRING, allowNull: false },
