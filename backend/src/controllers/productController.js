@@ -1,5 +1,6 @@
 const { Op } = require('sequelize');
 const { Product, ProductImage, Category } = require('../models');
+const { deleteStoredImagesByUrls } = require('../middleware/upload');
 
 function slugify(text) {
   return text
@@ -110,13 +111,18 @@ exports.create = async (req, res) => {
       status: status || 'active', slug,
     });
 
-    if (req.files && req.files.length) {
-      const images = req.files.map((file, idx) => ({
+    if (req.files?.images?.length) {
+      const images = req.files.images.map((file, idx) => ({
         productId: product.id,
         url: `/uploads/products/${file.filename}`,
         position: idx,
       }));
       await ProductImage.bulkCreate(images);
+    }
+
+    if (req.files?.video?.length) {
+      product.video = `/uploads/products/${req.files.video[0].filename}`;
+      await product.save();
     }
 
     const full = await Product.findByPk(product.id, { include: [{ model: ProductImage, as: 'images' }] });
@@ -161,14 +167,21 @@ exports.update = async (req, res) => {
     if (variants !== undefined) product.variants = variants;
     await product.save();
 
-    if (req.files && req.files.length) {
+    if (req.files?.images?.length) {
       const existingCount = await ProductImage.count({ where: { productId: product.id } });
-      const images = req.files.map((file, idx) => ({
+      const images = req.files.images.map((file, idx) => ({
         productId: product.id,
         url: `/uploads/products/${file.filename}`,
         position: existingCount + idx,
       }));
       await ProductImage.bulkCreate(images);
+    }
+
+    if (req.files?.video?.length) {
+      const oldVideo = product.video;
+      product.video = `/uploads/products/${req.files.video[0].filename}`;
+      await product.save();
+      if (oldVideo) await deleteStoredImagesByUrls(oldVideo);
     }
 
     const full = await Product.findByPk(product.id, { include: [{ model: ProductImage, as: 'images' }] });
@@ -180,12 +193,31 @@ exports.update = async (req, res) => {
 
 exports.remove = async (req, res) => {
   try {
-    const product = await Product.findByPk(req.params.id);
+    const product = await Product.findByPk(req.params.id, {
+      include: [{ model: ProductImage, as: 'images' }],
+    });
     if (!product) return res.status(404).json({ message: 'Product not found' });
+    const urls = (product.images || []).map((img) => img.url);
+    if (product.video) urls.push(product.video);
     await product.destroy();
+    await deleteStoredImagesByUrls(urls);
     res.json({ message: 'Product deleted' });
   } catch (err) {
     res.status(500).json({ message: 'Failed to delete product', error: err.message });
+  }
+};
+
+exports.removeVideo = async (req, res) => {
+  try {
+    const product = await Product.findByPk(req.params.id);
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+    const url = product.video;
+    product.video = null;
+    await product.save();
+    if (url) await deleteStoredImagesByUrls(url);
+    res.json({ message: 'Video removed' });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to remove video', error: err.message });
   }
 };
 
@@ -193,7 +225,9 @@ exports.removeImage = async (req, res) => {
   try {
     const image = await ProductImage.findByPk(req.params.imageId);
     if (!image) return res.status(404).json({ message: 'Image not found' });
+    const url = image.url;
     await image.destroy();
+    await deleteStoredImagesByUrls(url);
     res.json({ message: 'Image removed' });
   } catch (err) {
     res.status(500).json({ message: 'Failed to remove image', error: err.message });

@@ -11,9 +11,8 @@ export const SITE = {
     instagram: 'https://www.instagram.com/organatural.in',
     youtube: 'https://www.youtube.com/@organatural_1st',
   },
-  // Homepage video. Hosted on the current Shopify CDN (49 MB, too big to bundle).
-  // If the Shopify store is closed, upload the video elsewhere (or to /public/videos) and update this URL.
-  videoUrl:
-    'https://organatural.in/cdn/shop/videos/c/vp/d2b78978cd9845c4beb17a2eea632e64/d2b78978cd9845c4beb17a2eea632e64.HD-1080p-7.2Mbps-90104398.mp4',
+  // Homepage video — lives in /public/videos, so it's copied into every build (dist) the
+  // same way images in /public/images are, no external hosting needed.
+  videoUrl: '/videos/home-hero.mp4',
   videoPoster: '/images/video-poster.jpg',
 };

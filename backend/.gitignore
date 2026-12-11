@@ -2,4 +2,8 @@ node_modules/
 .env
 uploads/*
 !uploads/.gitkeep
+!uploads/products/
+uploads/products/*
 !uploads/products/.gitkeep
+!uploads/products/shopify/
+!uploads/products/shopify/**

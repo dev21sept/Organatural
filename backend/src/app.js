@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const { StoredImage } = require('./models');
 
 const authRoutes = require('./routes/authRoutes');
 const productRoutes = require('./routes/productRoutes');
@@ -44,6 +45,43 @@ app.use(express.json({
 }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
+// Fallback for uploaded images/videos stored as LONGBLOB in MySQL (`stored_images`).
+// Video needs HTTP Range support to seek/scrub and to play at all on iOS Safari, so this
+// honors a Range header the same way express.static would for a file on disk.
+app.get('/uploads/products/:filename', async (req, res, next) => {
+  try {
+    const img = await StoredImage.findOne({ where: { filename: req.params.filename } });
+    if (!img) return next();
+
+    res.set('Content-Type', img.mimeType);
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Accept-Ranges', 'bytes');
+
+    const total = img.data.length;
+    const range = req.headers.range;
+    if (!range) return res.send(img.data);
+
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (!match) {
+      res.status(416).set('Content-Range', `bytes */${total}`);
+      return res.end();
+    }
+    const start = match[1] ? parseInt(match[1], 10) : 0;
+    const end = match[2] ? parseInt(match[2], 10) : total - 1;
+    if (start >= total || end >= total || start > end) {
+      res.status(416).set('Content-Range', `bytes */${total}`);
+      return res.end();
+    }
+
+    res.status(206);
+    res.set('Content-Range', `bytes ${start}-${end}/${total}`);
+    res.set('Content-Length', String(end - start + 1));
+    return res.end(img.data.subarray(start, end + 1));
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // The built storefront + /admin (organatural-react) is copied into backend/public by
 // `npm run build:admin` (see package.json / scripts/copy-admin-build.js), so the same

@@ -31,6 +31,10 @@ const Product = sequelize.define('Product', {
   },
 
   status: { type: DataTypes.ENUM('active', 'draft', 'archived'), defaultValue: 'active' },
+
+  // Short product demo clip shown floating on the product page. Same storage path
+  // convention as images (served from /uploads/products/:filename, backed by stored_images).
+  video: { type: DataTypes.STRING, allowNull: true },
 }, {
   tableName: 'products',
   timestamps: true,

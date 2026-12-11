@@ -11,6 +11,7 @@ const BlogPost = require('./BlogPost');
 const Review = require('./Review');
 const Wishlist = require('./Wishlist');
 const Coupon = require('./Coupon');
+const StoredImage = require('./StoredImage');
 
 Customer.hasMany(Address, { foreignKey: 'customerId', as: 'addresses', onDelete: 'CASCADE' });
 Address.belongsTo(Customer, { foreignKey: 'customerId' });
@@ -56,4 +57,5 @@ module.exports = {
   Review,
   Wishlist,
   Coupon,
+  StoredImage,
 };

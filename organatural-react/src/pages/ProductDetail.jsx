@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useWishlist } from '../context/WishlistContext';
 import StarRating from '../components/StarRating';
 import ProductCard from '../components/ProductCard';
+import FloatingProductVideo from '../components/FloatingProductVideo';
 import { formatMoney, getVariants, priceOf } from '../utils/money';
 import { startShiprocketCheckout } from '../utils/shiprocketCheckout';
 
@@ -106,6 +107,7 @@ export default function ProductDetail() {
 
   return (
     <div>
+      <FloatingProductVideo src={product.video} />
       <section className="page-width product-detail">
         <div className="pd-gallery">
           <div className="main-image">
@@ -177,7 +179,7 @@ export default function ProductDetail() {
               {soldOut ? 'Sold out' : 'Add to cart'}
             </button>
             {!soldOut && (
-              <button className="btn btn-primary btn-block" onClick={handleBuyNow}>Buy it now</button>
+              <button className="btn btn-primary btn-buy-now btn-block" onClick={handleBuyNow}>Buy it now</button>
             )}
           </div>
 

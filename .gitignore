@@ -17,10 +17,15 @@ backend/public/
 backend/src/utils/data/orders_export_1.csv
 backend/src/utils/data/customers_export.csv
 
-# Uploaded files (product images, invoices, etc.) — provisioned on the server, not versioned.
+# Uploaded files (product images, invoices, etc.) — runtime uploads live in MySQL,
+# while the static Shopify catalogue images under products/shopify/ are versioned.
 backend/uploads/*
 !backend/uploads/.gitkeep
+!backend/uploads/products/
+backend/uploads/products/*
 !backend/uploads/products/.gitkeep
+!backend/uploads/products/shopify/
+!backend/uploads/products/shopify/**
 
 # Editor / OS noise
 .vscode/*

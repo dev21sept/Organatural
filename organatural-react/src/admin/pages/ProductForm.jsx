@@ -17,6 +17,8 @@ export default function ProductForm() {
   const [variants, setVariants] = useState([]);
   const [existingImages, setExistingImages] = useState([]);
   const [newImages, setNewImages] = useState([]);
+  const [existingVideo, setExistingVideo] = useState(null);
+  const [newVideo, setNewVideo] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -38,6 +40,7 @@ export default function ProductForm() {
         name: v.name || '', price: v.price ?? '', discountPrice: v.discountPrice ?? '', weight: v.weight ?? '',
       })) : []);
       setExistingImages(p.images || []);
+      setExistingVideo(p.video || null);
     });
   }, [id, isEdit]);
 
@@ -61,6 +64,17 @@ export default function ProductForm() {
     setExistingImages((prev) => prev.filter((img) => img.id !== imageId));
   };
 
+  const handleVideoSelect = (e) => {
+    const file = e.target.files[0];
+    if (file) setNewVideo(file);
+    e.target.value = '';
+  };
+
+  const removeExistingVideo = async () => {
+    if (isEdit) await api.delete(`/products/${id}/video`);
+    setExistingVideo(null);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -70,6 +84,7 @@ export default function ProductForm() {
       Object.entries(form).forEach(([key, value]) => fd.append(key, value ?? ''));
       fd.append('variants', JSON.stringify(variants));
       newImages.forEach((file) => fd.append('images', file));
+      if (newVideo) fd.append('video', newVideo);
 
       if (isEdit) {
         await api.put(`/products/${id}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
@@ -200,6 +215,33 @@ export default function ProductForm() {
                   <input type="file" accept="image/*" multiple hidden onChange={handleFileSelect} />
                 </label>
               </div>
+            </div>
+
+            <div className="card card-pad" style={{ marginTop: 18 }}>
+              <h3 className="section-title">Product Video</h3>
+              <p style={{ fontSize: 13, color: '#777', margin: '0 0 10px' }}>
+                Optional. Plays floating on the product page (muted, with an unmute button). Max 60MB.
+              </p>
+              {newVideo ? (
+                <div>
+                  <video src={URL.createObjectURL(newVideo)} controls style={{ width: '100%', borderRadius: 8, maxHeight: 220 }} />
+                  <button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 8 }} onClick={() => setNewVideo(null)}>
+                    Remove selected video
+                  </button>
+                </div>
+              ) : existingVideo ? (
+                <div>
+                  <video src={assetUrl(existingVideo)} controls style={{ width: '100%', borderRadius: 8, maxHeight: 220 }} />
+                  <button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 8 }} onClick={removeExistingVideo}>
+                    Remove video
+                  </button>
+                </div>
+              ) : (
+                <label className="upload-box" style={{ width: '100%', height: 64, fontSize: 14, gap: 6 }}>
+                  + Add video
+                  <input type="file" accept="video/mp4,video/webm,video/quicktime" hidden onChange={handleVideoSelect} />
+                </label>
+              )}
             </div>
 
             <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 18 }} disabled={saving}>

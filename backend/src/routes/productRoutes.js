@@ -9,9 +9,11 @@ router.get('/slug/:slug', productController.getBySlug);
 router.get('/:id', productController.getOne);
 
 // Admin only
-router.post('/', requireAdmin, upload.array('images', 8), productController.create);
-router.put('/:id', requireAdmin, upload.array('images', 8), productController.update);
+const uploadProductFiles = upload.fields([{ name: 'images', maxCount: 8 }, { name: 'video', maxCount: 1 }]);
+router.post('/', requireAdmin, uploadProductFiles, productController.create);
+router.put('/:id', requireAdmin, uploadProductFiles, productController.update);
 router.delete('/:id', requireAdmin, productController.remove);
 router.delete('/images/:imageId', requireAdmin, productController.removeImage);
+router.delete('/:id/video', requireAdmin, productController.removeVideo);
 
 module.exports = router;

@@ -1,4 +1,5 @@
 const { BlogPost } = require('../models');
+const { deleteStoredImagesByUrls } = require('../middleware/upload');
 
 function slugify(text) {
   return text.toString().toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
@@ -34,6 +35,7 @@ exports.update = async (req, res) => {
   const post = await BlogPost.findByPk(req.params.id);
   if (!post) return res.status(404).json({ message: 'Post not found' });
   const { title, excerpt, content, author, status } = req.body;
+  const oldImage = req.file ? post.image : null;
   if (req.file) post.image = `/uploads/products/${req.file.filename}`;
   Object.assign(post, {
     title: title ?? post.title,
@@ -43,12 +45,15 @@ exports.update = async (req, res) => {
     status: status ?? post.status,
   });
   await post.save();
+  if (oldImage) await deleteStoredImagesByUrls(oldImage);
   res.json(post);
 };
 
 exports.remove = async (req, res) => {
   const post = await BlogPost.findByPk(req.params.id);
   if (!post) return res.status(404).json({ message: 'Post not found' });
+  const image = post.image;
   await post.destroy();
+  await deleteStoredImagesByUrls(image);
   res.json({ message: 'Post deleted' });
 };

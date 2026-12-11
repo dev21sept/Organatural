@@ -58,6 +58,8 @@ h1, h2, h3, h4, .h1 {
 .btn-primary:hover { background: var(--button-hover); }
 .btn-outline { background: transparent; border-color: var(--text); color: var(--text); }
 .btn-outline:hover { box-shadow: 0 0 0 1px var(--text); }
+.btn-buy-now { background: #1e8e3e; color: #fff; }
+.btn-buy-now:hover { background: #166e30; }
 .btn-block { width: 100%; }
 .btn-sm { min-height: 36px; padding: 0 16px; font-size: 13px; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -331,4 +333,58 @@ h1, h2, h3, h4, .h1 {
   .footer-grid { grid-template-columns: 1fr; }
   .cart-line { flex-wrap: wrap; }
   .section { padding: 40px 0; }
+}
+
+/* Floating per-product video (ProductDetail page). */
+.floating-product-video {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: 160px;
+  aspect-ratio: 9 / 16;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+  z-index: 60;
+  background: #000;
+}
+.floating-product-video video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.floating-product-video__mute {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (max-width: 749px) {
+  .floating-product-video { width: 110px; right: 10px; bottom: 76px; }
+}
+
+/* Our own close button floated over the Shiprocket checkout widget (see ShiprocketCloseButton). */
+.shiprocket-close-btn {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 99999;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
