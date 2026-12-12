@@ -73,10 +73,27 @@ exports.customerRegister = async (req, res) => {
     const { firstName, lastName, email, phone, password } = req.body;
 
     const existing = await Customer.findOne({ where: { email } });
-    if (existing) return res.status(409).json({ message: 'Email already registered' });
+    // A real account (has a password) with this email already exists — reject as usual.
+    if (existing && existing.password) {
+      return res.status(409).json({ message: 'Email already registered' });
+    }
 
     const hashed = await bcrypt.hash(password, 10);
-    const customer = await Customer.create({ firstName, lastName, email, phone, password: hashed });
+    let customer;
+    if (existing) {
+      // This email only exists as a lead (from a Shiprocket order or CSV import) with no
+      // password — let them "claim" it, so their past orders immediately show up under
+      // My Orders once they set a password here.
+      existing.firstName = firstName || existing.firstName;
+      existing.lastName = lastName || existing.lastName;
+      existing.phone = phone || existing.phone;
+      existing.password = hashed;
+      existing.source = 'signup';
+      await existing.save();
+      customer = existing;
+    } else {
+      customer = await Customer.create({ firstName, lastName, email, phone, password: hashed });
+    }
 
     const token = signToken({ id: customer.id, type: 'customer' });
     res.status(201).json({
