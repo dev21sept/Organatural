@@ -68,7 +68,12 @@ export default function Header() {
             <a href={SITE.social.instagram} target="_blank" rel="noreferrer" aria-label="Instagram"><InstagramIcon /></a>
             <a href={SITE.social.youtube} target="_blank" rel="noreferrer" aria-label="YouTube"><YoutubeIcon /></a>
           </div>
-          <p>{SITE.announcement}</p>
+          <div className="announcement-marquee">
+            <div className="announcement-marquee-track">
+              <span>{SITE.announcement}</span>
+              <span>{SITE.announcement}</span>
+            </div>
+          </div>
           <div />
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api, { assetUrl } from '../api/client';
+import { isVideoUrl } from '../../utils/media';
 
 const EMPTY = {
   title: '', description: '', categoryId: '', price: '', discountPrice: '',
@@ -20,6 +21,7 @@ export default function ProductForm() {
   const [existingVideo, setExistingVideo] = useState(null);
   const [newVideo, setNewVideo] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -78,6 +80,7 @@ export default function ProductForm() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
+    setUploadPct(0);
     setError('');
     try {
       const fd = new FormData();
@@ -86,10 +89,17 @@ export default function ProductForm() {
       newImages.forEach((file) => fd.append('images', file));
       if (newVideo) fd.append('video', newVideo);
 
+      const config = {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (evt) => {
+          if (evt.total) setUploadPct(Math.round((evt.loaded / evt.total) * 100));
+        },
+      };
+
       if (isEdit) {
-        await api.put(`/products/${id}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+        await api.put(`/products/${id}`, fd, config);
       } else {
-        await api.post('/products', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+        await api.post('/products', fd, config);
       }
       navigate('/admin/products');
     } catch (err) {
@@ -196,23 +206,29 @@ export default function ProductForm() {
             </div>
 
             <div className="card card-pad" style={{ marginTop: 18 }}>
-              <h3 className="section-title">Images</h3>
+              <h3 className="section-title">Images &amp; Videos</h3>
+              <p style={{ fontSize: 13, color: '#777', margin: '0 0 10px' }}>
+                The gallery shown on the product page. You can mix in short video clips here too
+                (e.g. a testimonial) — they'll play inline where photos normally show.
+              </p>
               <div className="image-upload-grid">
                 {existingImages.map((img) => (
                   <div className="image-thumb" key={img.id}>
-                    <img src={assetUrl(img.url)} alt="" />
+                    {isVideoUrl(img.url) ? <video src={assetUrl(img.url)} muted /> : <img src={assetUrl(img.url)} alt="" />}
                     <button type="button" className="remove-btn" onClick={() => removeExistingImage(img.id)}>×</button>
                   </div>
                 ))}
                 {newImages.map((file, idx) => (
                   <div className="image-thumb" key={idx}>
-                    <img src={URL.createObjectURL(file)} alt="" />
+                    {file.type.startsWith('video/')
+                      ? <video src={URL.createObjectURL(file)} muted />
+                      : <img src={URL.createObjectURL(file)} alt="" />}
                     <button type="button" className="remove-btn" onClick={() => removeNewImage(idx)}>×</button>
                   </div>
                 ))}
                 <label className="upload-box">
                   +
-                  <input type="file" accept="image/*" multiple hidden onChange={handleFileSelect} />
+                  <input type="file" accept="image/*,video/*" multiple hidden onChange={handleFileSelect} />
                 </label>
               </div>
             </div>
@@ -245,8 +261,13 @@ export default function ProductForm() {
             </div>
 
             <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 18 }} disabled={saving}>
-              {saving ? 'Saving…' : isEdit ? 'Update Product' : 'Create Product'}
+              {saving ? `Uploading… ${uploadPct}%` : isEdit ? 'Update Product' : 'Create Product'}
             </button>
+            {saving && (newVideo || newImages.some((f) => f.type.startsWith('video/'))) && (
+              <p style={{ fontSize: 12, color: '#999', marginTop: 6, textAlign: 'center' }}>
+                Videos can take a while to upload on this hosting plan — this isn't stuck, just wait for it to reach 100%.
+              </p>
+            )}
             <button type="button" className="btn btn-outline" style={{ width: '100%', marginTop: 10 }} onClick={() => navigate('/admin/products')}>
               Cancel
             </button>

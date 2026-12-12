@@ -66,6 +66,32 @@ exports.create = async (req, res) => {
   }
 };
 
+// Admin adds a review directly (e.g. one a customer sent over WhatsApp/email rather than
+// through the website) — not tied to a customer login.
+exports.adminCreate = async (req, res) => {
+  try {
+    const { productId, customerName, rating, comment } = req.body;
+    if (!productId || !customerName || !rating) {
+      return res.status(400).json({ message: 'productId, customerName and rating are required' });
+    }
+    const product = await Product.findByPk(productId);
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+
+    const review = await Review.create({
+      productId,
+      customerId: null,
+      customerName: String(customerName).trim(),
+      rating: Math.min(5, Math.max(1, Number(rating))),
+      comment: comment || null,
+    });
+
+    const full = await Review.findByPk(review.id, { include: [{ model: Product, attributes: ['id', 'title'] }] });
+    res.status(201).json(full);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to add review', error: err.message });
+  }
+};
+
 exports.remove = async (req, res) => {
   const review = await Review.findByPk(req.params.id);
   if (!review) return res.status(404).json({ message: 'Review not found' });

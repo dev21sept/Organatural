@@ -9,6 +9,7 @@ import ProductCard from '../components/ProductCard';
 import FloatingProductVideo from '../components/FloatingProductVideo';
 import { formatMoney, getVariants, priceOf } from '../utils/money';
 import { startShiprocketCheckout } from '../utils/shiprocketCheckout';
+import { isVideoUrl } from '../utils/media';
 
 export default function ProductDetail() {
   const { slug } = useParams();
@@ -111,7 +112,11 @@ export default function ProductDetail() {
       <section className="page-width product-detail">
         <div className="pd-gallery">
           <div className="main-image">
-            {images[activeImage] && <img src={assetUrl(images[activeImage].url)} alt={product.title} />}
+            {images[activeImage] && (
+              isVideoUrl(images[activeImage].url)
+                ? <video src={assetUrl(images[activeImage].url)} controls playsInline />
+                : <img src={assetUrl(images[activeImage].url)} alt={product.title} />
+            )}
           </div>
           {images.length > 1 && (
             <div className="pd-thumbs">
@@ -120,9 +125,11 @@ export default function ProductDetail() {
                   key={img.id}
                   className={`thumb-btn ${idx === activeImage ? 'active' : ''}`}
                   onClick={() => setActiveImage(idx)}
-                  aria-label={`Show image ${idx + 1}`}
+                  aria-label={`Show media ${idx + 1}`}
                 >
-                  <img src={assetUrl(img.url)} alt="" />
+                  {isVideoUrl(img.url)
+                    ? <video src={assetUrl(img.url)} muted playsInline />
+                    : <img src={assetUrl(img.url)} alt="" />}
                 </button>
               ))}
             </div>

@@ -7,11 +7,13 @@ const VIDEO_EXT = ['.mp4', '.webm', '.mov', '.m4v'];
 
 const fileFilter = (req, file, cb) => {
   const ext = path.extname(file.originalname).toLowerCase();
-  const allowed = file.fieldname === 'video' ? VIDEO_EXT : IMAGE_EXT;
+  // 'video' (the floating corner clip) is video-only. 'images' (the main gallery) also
+  // accepts video files mixed in — e.g. a testimonial clip alongside product photos.
+  const allowed = file.fieldname === 'video' ? VIDEO_EXT : [...IMAGE_EXT, ...VIDEO_EXT];
   if (allowed.includes(ext)) {
     cb(null, true);
   } else {
-    cb(new Error(file.fieldname === 'video' ? 'Only mp4/webm/mov video files are allowed' : 'Only image files are allowed'));
+    cb(new Error(file.fieldname === 'video' ? 'Only mp4/webm/mov video files are allowed' : 'Only image or video files are allowed'));
   }
 };
 

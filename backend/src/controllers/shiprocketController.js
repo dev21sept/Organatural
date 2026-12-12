@@ -72,11 +72,15 @@ function mapPaymentStatus(paymentStatus) {
 }
 
 exports.handleWebhook = async (req, res) => {
+  // Printed unconditionally (shows up in Hostinger's live app logs) so we can tell, just by
+  // watching the logs, whether Shiprocket ever actually called this URL at all.
+  console.log(`[shiprocket webhook] hit: order_id=${req.body?.order_id} status=${req.body?.status} hasSignature=${!!req.get('x-api-hmac-sha256')}`);
+
   const verified = verifySignature(req);
   logPayload(verified ? 'verified' : 'UNVERIFIED', { headers: req.headers, body: req.body });
 
   if (!verified) {
-    console.warn('Rejected Shiprocket webhook: missing/invalid X-Api-HMAC-SHA256 signature.');
+    console.warn('[shiprocket webhook] Rejected: missing/invalid X-Api-HMAC-SHA256 signature.');
     return res.status(401).json({ message: 'Invalid signature' });
   }
 
@@ -86,6 +90,7 @@ exports.handleWebhook = async (req, res) => {
   // the others are checkout-session states we don't need to record (webhooks "may be sent
   // more than once", and we'll get a SUCCESS one once the order actually completes).
   if (payload.status !== 'SUCCESS') {
+    console.log(`[shiprocket webhook] Ignored non-SUCCESS status: ${payload.status}`);
     return res.status(200).json({ received: true, ignored: payload.status || 'no-status' });
   }
 
@@ -173,6 +178,7 @@ exports.handleWebhook = async (req, res) => {
     }
 
     await t.commit();
+    console.log(`[shiprocket webhook] Order created: id=${order.id} orderNumber=${order.orderNumber}`);
     res.status(200).json({ received: true, orderId: order.id, orderNumber: order.orderNumber });
 
     const full = await Order.findByPk(order.id, { include: [{ model: OrderItem, as: 'items' }] });

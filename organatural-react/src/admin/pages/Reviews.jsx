@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 
+const EMPTY_FORM = { productId: '', customerName: '', rating: 5, comment: '' };
+
 export default function Reviews() {
   const [reviews, setReviews] = useState([]);
+  const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const load = () => {
     setLoading(true);
@@ -11,6 +17,9 @@ export default function Reviews() {
   };
 
   useEffect(load, []);
+  useEffect(() => {
+    api.get('/products', { params: { limit: 200 } }).then((res) => setProducts(res.data.products));
+  }, []);
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this review?')) return;
@@ -18,9 +27,58 @@ export default function Reviews() {
     load();
   };
 
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!form.productId || !form.customerName.trim()) {
+      setError('Product and customer name are required');
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.post('/reviews/admin', form);
+      setForm(EMPTY_FORM);
+      load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to add review');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div>
       <div className="toolbar"><h2 style={{ margin: 0 }}>Reviews</h2></div>
+
+      <div className="card card-pad" style={{ marginBottom: 18 }}>
+        <h3 className="section-title">Add a review</h3>
+        {error && <div className="error-text">{error}</div>}
+        <form onSubmit={handleSubmit} className="form-grid" style={{ alignItems: 'end' }}>
+          <div className="form-row">
+            <label>Product</label>
+            <select value={form.productId} onChange={(e) => setForm({ ...form, productId: e.target.value })}>
+              <option value="">— Select product —</option>
+              {products.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+            </select>
+          </div>
+          <div className="form-row">
+            <label>Customer name</label>
+            <input value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} placeholder="e.g. Priya S." />
+          </div>
+          <div className="form-row">
+            <label>Rating</label>
+            <select value={form.rating} onChange={(e) => setForm({ ...form, rating: Number(e.target.value) })}>
+              {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{'★'.repeat(n)}{'☆'.repeat(5 - n)}</option>)}
+            </select>
+          </div>
+          <div className="form-row" style={{ gridColumn: '1 / -1' }}>
+            <label>Comment</label>
+            <textarea rows={2} value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} placeholder="What they said about the product" />
+          </div>
+          <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Adding…' : '+ Add Review'}</button>
+        </form>
+      </div>
+
       <div className="card">
         <table>
           <thead><tr><th>Product</th><th>Customer</th><th>Rating</th><th>Comment</th><th>Date</th><th></th></tr></thead>

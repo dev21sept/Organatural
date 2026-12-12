@@ -21,6 +21,7 @@ import Addresses from './pages/Addresses';
 import NotFound from './pages/NotFound';
 import StaticPage from './pages/StaticPage';
 import ShiprocketCloseButton from './components/ShiprocketCloseButton';
+import WhatsAppButton from './components/WhatsAppButton';
 
 // Admin panel lives at /admin and is code-split: shoppers never download it.
 const AdminApp = lazy(() => import('./admin/AdminApp'));
@@ -49,6 +50,7 @@ function Storefront() {
         <CartProvider>
         <WishlistProvider>
           <ShiprocketCloseButton />
+          <WhatsAppButton />
           <Routes>
             <Route element={<Layout />}>
               <Route index element={<Home />} />

@@ -1,7 +1,7 @@
 // Store-wide details shown in the header, footer and policy pages.
 export const SITE = {
   name: 'OrgaNatural',
-  announcement: 'Flat 10% OFF on Prepaid Order',
+  announcement: 'FLAT 10% OFF ON ALL PREPAID ORDER*   *PRODUCT AVAILABLE ON AMAZON & FLIPKART',
   prepaidDiscountRate: 0.1,
   whatsapp: '+91 9407392971',
   whatsappLink: 'https://wa.me/919407392971',
