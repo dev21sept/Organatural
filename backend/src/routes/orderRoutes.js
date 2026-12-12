@@ -13,5 +13,6 @@ router.get('/', requireAdmin, orderController.list);
 router.get('/:id', requireAdmin, orderController.getOne);
 router.get('/:id/invoice', verifyToken, orderController.getInvoice);
 router.patch('/:id/status', requireAdmin, orderController.updateStatus);
+router.post('/:id/push-shipmozo', requireAdmin, orderController.retryShipmozo);
 
 module.exports = router;

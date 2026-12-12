@@ -15,6 +15,7 @@ const shiprocketClient = require('../config/shiprocketClient');
 const { getVariantId, parseVariantId, effectiveVariants } = require('../utils/shiprocketCatalog');
 const { sendMail } = require('../utils/mailer');
 const { generateInvoiceBuffer } = require('../utils/invoice');
+const { pushOrderToShipmozo } = require('../services/shipmozoShipping');
 
 const LOG_DIR = path.join(__dirname, '..', '..', 'uploads', 'shiprocket-logs');
 
@@ -143,6 +144,12 @@ exports.handleWebhook = async (req, res) => {
       customerEmail,
       customerPhone,
       shippingAddress: formatAddress(shipping) || formatAddress(payload.billing_address) || 'N/A',
+      shippingLine1: shipping.line1 || null,
+      shippingLine2: shipping.line2 || null,
+      shippingCity: shipping.city || null,
+      shippingState: shipping.state || null,
+      shippingPincode: shipping.pincode || null,
+      shippingCountry: shipping.country || 'India',
       subtotal,
       shippingFee: Number(payload.shipping_charges || 0),
       discount: Number(payload.total_discount || 0),
@@ -180,6 +187,8 @@ exports.handleWebhook = async (req, res) => {
     await t.commit();
     console.log(`[shiprocket webhook] Order created: id=${order.id} orderNumber=${order.orderNumber}`);
     res.status(200).json({ received: true, orderId: order.id, orderNumber: order.orderNumber });
+
+    pushOrderToShipmozo(order.id).catch((err) => console.error('Shipmozo push failed:', err.message));
 
     const full = await Order.findByPk(order.id, { include: [{ model: OrderItem, as: 'items' }] });
     generateInvoiceBuffer(full)

@@ -3,6 +3,7 @@ const { Order, OrderItem, Product, Customer, Coupon, sequelize } = require('../m
 const { sendMail } = require('../utils/mailer');
 const { generateInvoiceBuffer } = require('../utils/invoice');
 const { computeDiscount } = require('./couponController');
+const { pushOrderToShipmozo } = require('../services/shipmozoShipping');
 
 function orderConfirmationHtml(order) {
   const itemRows = (order.items || [])
@@ -34,7 +35,8 @@ exports.create = async (req, res) => {
   try {
     const {
       customerName, customerEmail, customerPhone,
-      shippingAddress, items, shippingFee = 0, paymentMethod = 'cod', couponCode,
+      shippingAddress, shippingLine1, shippingLine2, shippingCity, shippingState, shippingPincode,
+      items, shippingFee = 0, paymentMethod = 'cod', couponCode,
     } = req.body;
     // Link the order to the logged-in customer from the token, never from the request body.
     const customerId = req.user?.type === 'customer' ? req.user.id : null;
@@ -98,6 +100,7 @@ exports.create = async (req, res) => {
       customerId: customerId || null,
       customerName, customerEmail, customerPhone,
       shippingAddress: typeof shippingAddress === 'string' ? shippingAddress : JSON.stringify(shippingAddress),
+      shippingLine1, shippingLine2, shippingCity, shippingState, shippingPincode,
       subtotal, shippingFee, discount, totalAmount,
       couponCode: appliedCouponCode,
       paymentMethod,
@@ -243,6 +246,24 @@ exports.cancelMyOrder = async (req, res) => {
   }
 };
 
+// Admin: manually retry pushing an order to Shipmozo after a failure (wallet recharge, fixed
+// pincode, etc.) without having to toggle the order status.
+exports.retryShipmozo = async (req, res) => {
+  try {
+    const order = await Order.findByPk(req.params.id);
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+    if (['pushed', 'assigned'].includes(order.shipmozoStatus)) {
+      return res.status(400).json({ message: 'Order is already pushed to Shipmozo' });
+    }
+    await order.update({ shipmozoStatus: 'not_pushed', shipmozoError: null });
+    await pushOrderToShipmozo(order.id);
+    const updated = await Order.findByPk(order.id);
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to push to Shipmozo', error: err.message });
+  }
+};
+
 exports.updateStatus = async (req, res) => {
   try {
     const { status, trackingNumber, paymentStatus } = req.body;
@@ -257,6 +278,10 @@ exports.updateStatus = async (req, res) => {
     await order.save();
 
     res.json(order);
+
+    if (statusChanged && order.status === 'confirmed') {
+      pushOrderToShipmozo(order.id).catch((err) => console.error('Shipmozo push failed:', err.message));
+    }
 
     if (statusChanged && ['shipped', 'delivered'].includes(order.status)) {
       sendMail({

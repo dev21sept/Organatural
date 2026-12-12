@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const razorpay = require('../config/razorpay');
 const { Order } = require('../models');
+const { pushOrderToShipmozo } = require('../services/shipmozoShipping');
 
 exports.getPublicKey = (req, res) => {
   res.json({ keyId: process.env.RAZORPAY_KEY_ID });
@@ -60,10 +61,15 @@ exports.verifyPayment = async (req, res) => {
 
     order.paymentStatus = 'paid';
     order.razorpayPaymentId = razorpay_payment_id;
-    order.status = order.status === 'pending' ? 'confirmed' : order.status;
+    const justConfirmed = order.status === 'pending';
+    order.status = justConfirmed ? 'confirmed' : order.status;
     await order.save();
 
     res.json({ message: 'Payment verified', order });
+
+    if (justConfirmed) {
+      pushOrderToShipmozo(order.id).catch((err) => console.error('Shipmozo push failed:', err.message));
+    }
   } catch (err) {
     res.status(500).json({ message: 'Payment verification error', error: err.message });
   }

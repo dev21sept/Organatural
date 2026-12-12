@@ -59,13 +59,13 @@ export default function Orders() {
         <table>
           <thead>
             <tr>
-              <th>Order #</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Date</th><th></th>
+              <th>Order #</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Shipping</th><th>Date</th><th></th>
             </tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={8} className="empty-state">Loading…</td></tr>}
+            {loading && <tr><td colSpan={9} className="empty-state">Loading…</td></tr>}
             {!loading && orders.length === 0 && (
-              <tr><td colSpan={8} className="empty-state">No orders found</td></tr>
+              <tr><td colSpan={9} className="empty-state">No orders found</td></tr>
             )}
             {!loading && orders.map((o) => (
               <tr key={o.id}>
@@ -82,6 +82,16 @@ export default function Orders() {
                   >
                     {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
+                </td>
+                <td>
+                  {o.shipmozoStatus === 'assigned' && (
+                    <span className="badge badge-paid" title={o.shipmozoAwbNumber}>{o.shipmozoCourier || 'Assigned'}</span>
+                  )}
+                  {o.shipmozoStatus === 'pushed' && <span className="badge badge-pending">Pushed</span>}
+                  {o.shipmozoStatus === 'failed' && (
+                    <span className="badge badge-cancelled" title={o.shipmozoError}>Failed</span>
+                  )}
+                  {(!o.shipmozoStatus || o.shipmozoStatus === 'not_pushed') && <span style={{ color: '#aaa' }}>—</span>}
                 </td>
                 <td>{new Date(o.createdAt).toLocaleDateString('en-IN')}</td>
                 <td><button className="btn btn-outline btn-sm" onClick={() => setSelected(o)}>View</button></td>
@@ -109,6 +119,16 @@ export default function Orders() {
               <div><strong>{selected.customerName}</strong></div>
               <div style={{ color: '#777' }}>{selected.customerEmail} · {selected.customerPhone}</div>
               <div style={{ marginTop: 8, color: '#555' }}>{selected.shippingAddress}</div>
+              {selected.shipmozoStatus && selected.shipmozoStatus !== 'not_pushed' && (
+                <div style={{ marginTop: 8 }}>
+                  <strong>Shipmozo: </strong>
+                  {selected.shipmozoStatus === 'assigned' && `${selected.shipmozoCourier} · AWB ${selected.shipmozoAwbNumber}`}
+                  {selected.shipmozoStatus === 'pushed' && 'Pushed, courier not yet assigned'}
+                  {selected.shipmozoStatus === 'failed' && (
+                    <span style={{ color: 'var(--danger)' }}>Failed — {selected.shipmozoError}</span>
+                  )}
+                </div>
+              )}
             </div>
             <table>
               <tbody>
@@ -143,6 +163,20 @@ export default function Orders() {
               </button>
               <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setSelected(null)}>Close</button>
             </div>
+            {['failed', 'not_pushed', undefined, null].includes(selected.shipmozoStatus) && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ width: '100%', marginTop: 10 }}
+                onClick={async () => {
+                  const res = await api.post(`/orders/${selected.id}/push-shipmozo`);
+                  setSelected(res.data);
+                  load();
+                }}
+              >
+                {selected.shipmozoStatus === 'failed' ? 'Retry Shipmozo push' : 'Push to Shipmozo'}
+              </button>
+            )}
           </div>
         </div>
       )}
