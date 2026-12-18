@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { to: '/admin/blog', label: 'Blog', icon: '📝' },
   { to: '/admin/reviews', label: 'Reviews', icon: '⭐' },
   { to: '/admin/coupons', label: 'Coupons', icon: '🏷️' },
+  { to: '/admin/shiprocket-logs', label: 'Shiprocket Logs', icon: '🛰️' },
 ];
 
 export default function Layout() {

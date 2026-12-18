@@ -11,6 +11,7 @@ import Customers from './pages/Customers';
 import Blog from './pages/Blog';
 import Reviews from './pages/Reviews';
 import Coupons from './pages/Coupons';
+import ShiprocketLogs from './pages/ShiprocketLogs';
 import './admin.css';
 
 // Mounted at /admin/* by the main App. Loaded lazily, so shoppers never download admin code.
@@ -38,6 +39,7 @@ export default function AdminApp() {
             <Route path="blog" element={<Blog />} />
             <Route path="reviews" element={<Reviews />} />
             <Route path="coupons" element={<Coupons />} />
+            <Route path="shiprocket-logs" element={<ShiprocketLogs />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>
         </Routes>
