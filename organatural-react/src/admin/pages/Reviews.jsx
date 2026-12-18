@@ -10,6 +10,8 @@ export default function Reviews() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [seeding, setSeeding] = useState(false);
+  const [seedMessage, setSeedMessage] = useState('');
 
   const load = () => {
     setLoading(true);
@@ -46,9 +48,30 @@ export default function Reviews() {
     }
   };
 
+  const handleSeedBulk = async () => {
+    if (!window.confirm('This adds a large batch of reviews across products (one-time only). Continue?')) return;
+    setSeeding(true);
+    setSeedMessage('');
+    try {
+      const res = await api.post('/reviews/admin/seed-bulk');
+      setSeedMessage(`Done: ${res.data.summary.reduce((sum, s) => sum + s.added, 0)} reviews added.`);
+      load();
+    } catch (err) {
+      setSeedMessage(err.response?.data?.message || 'Failed to seed reviews');
+    } finally {
+      setSeeding(false);
+    }
+  };
+
   return (
     <div>
-      <div className="toolbar"><h2 style={{ margin: 0 }}>Reviews</h2></div>
+      <div className="toolbar">
+        <h2 style={{ margin: 0 }}>Reviews</h2>
+        <button type="button" className="btn btn-outline btn-sm" onClick={handleSeedBulk} disabled={seeding}>
+          {seeding ? 'Seeding…' : 'Seed Bulk Reviews (one-time)'}
+        </button>
+      </div>
+      {seedMessage && <div className="card card-pad" style={{ marginBottom: 18 }}>{seedMessage}</div>}
 
       <div className="card card-pad" style={{ marginBottom: 18 }}>
         <h3 className="section-title">Add a review</h3>

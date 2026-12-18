@@ -220,22 +220,30 @@ async function seedForProduct(product, count, start, end) {
   console.log(`[seedMoreReviews] added ${count} reviews to "${product.title}" (${start} -> ${end})`);
 }
 
-(async () => {
-  try {
-    const products = await Product.findAll();
-    for (const product of products) {
-      const planned = PLAN[product.slug];
-      if (planned) {
-        await seedForProduct(product, planned.count, planned.start, planned.end);
-      } else {
-        const count = randInt(DEFAULT_RANGE.min, DEFAULT_RANGE.max);
-        await seedForProduct(product, count, DEFAULT_RANGE.start, DEFAULT_RANGE.end);
-      }
-    }
-    console.log('[seedMoreReviews] done');
-    process.exit(0);
-  } catch (err) {
-    console.error('[seedMoreReviews] failed:', err);
-    process.exit(1);
+async function seedReviews() {
+  const products = await Product.findAll();
+  const summary = [];
+  for (const product of products) {
+    const planned = PLAN[product.slug];
+    const count = planned ? planned.count : randInt(DEFAULT_RANGE.min, DEFAULT_RANGE.max);
+    const start = planned ? planned.start : DEFAULT_RANGE.start;
+    const end = planned ? planned.end : DEFAULT_RANGE.end;
+    await seedForProduct(product, count, start, end);
+    summary.push({ product: product.title, added: count });
   }
-})();
+  return summary;
+}
+
+module.exports = { seedReviews };
+
+if (require.main === module) {
+  seedReviews()
+    .then(() => {
+      console.log('[seedMoreReviews] done');
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error('[seedMoreReviews] failed:', err);
+      process.exit(1);
+    });
+}

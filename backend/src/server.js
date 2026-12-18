@@ -5,6 +5,54 @@ require('./models');
 
 const PORT = process.env.PORT || 5000;
 
+// Small, targeted, idempotent schema fixes — run once on startup instead of a blind
+// sync({ alter: true }) (see note above on why that's unsafe here). Each one checks current
+// state via information_schema before touching anything, so it's safe to run on every restart.
+async function runOneOffMigrations() {
+  const [dbNameRow] = await sequelize.query('SELECT DATABASE() AS db');
+  const dbName = dbNameRow[0].db;
+
+  async function columnExists(table, column) {
+    const [rows] = await sequelize.query(
+      `SELECT 1 FROM information_schema.columns
+       WHERE table_schema = :db AND table_name = :table AND column_name = :column`,
+      { replacements: { db: dbName, table, column } }
+    );
+    return rows.length > 0;
+  }
+
+  const [customersEmailCol] = await sequelize.query(
+    `SELECT IS_NULLABLE FROM information_schema.columns
+     WHERE table_schema = :db AND table_name = 'customers' AND column_name = 'email'`,
+    { replacements: { db: dbName } }
+  );
+  if (customersEmailCol[0] && customersEmailCol[0].IS_NULLABLE === 'NO') {
+    await sequelize.query('ALTER TABLE customers MODIFY COLUMN email VARCHAR(255) NULL');
+    console.log('[migrate] customers.email made nullable (phone-only Shiprocket leads).');
+  }
+
+  // Shipmozo shipping integration — structured address + push/tracking fields on orders.
+  const orderColumns = [
+    ['shippingLine1', 'VARCHAR(255) NULL'],
+    ['shippingLine2', 'VARCHAR(255) NULL'],
+    ['shippingCity', 'VARCHAR(255) NULL'],
+    ['shippingState', 'VARCHAR(255) NULL'],
+    ['shippingPincode', 'VARCHAR(255) NULL'],
+    ['shippingCountry', "VARCHAR(255) NULL DEFAULT 'India'"],
+    ['shipmozoStatus', "ENUM('not_pushed','pushed','assigned','failed') NULL DEFAULT 'not_pushed'"],
+    ['shipmozoOrderId', 'VARCHAR(255) NULL'],
+    ['shipmozoAwbNumber', 'VARCHAR(255) NULL'],
+    ['shipmozoCourier', 'VARCHAR(255) NULL'],
+    ['shipmozoError', 'VARCHAR(255) NULL'],
+  ];
+  for (const [column, ddl] of orderColumns) {
+    if (!(await columnExists('orders', column))) {
+      await sequelize.query(`ALTER TABLE orders ADD COLUMN ${column} ${ddl}`);
+      console.log(`[migrate] orders.${column} added.`);
+    }
+  }
+}
+
 async function start() {
   try {
     await sequelize.authenticate();
@@ -14,6 +62,8 @@ async function start() {
     // UNIQUE indexes (e.g. email_2, email_3, ...) on every restart until MySQL's 64-key limit.
     await sequelize.sync();
     console.log('Models synced.');
+
+    await runOneOffMigrations();
 
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);

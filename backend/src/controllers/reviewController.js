@@ -1,5 +1,9 @@
 const { fn, col } = require('sequelize');
 const { Review, Product, Order, OrderItem, Customer } = require('../models');
+const sequelize = require('../config/db');
+const { seedReviews } = require('../utils/seedMoreReviews');
+
+const SEED_FLAG_KEY = 'bulk_reviews_seed_v1';
 
 exports.listForProduct = async (req, res) => {
   const { productId } = req.params;
@@ -89,6 +93,35 @@ exports.adminCreate = async (req, res) => {
     res.status(201).json(full);
   } catch (err) {
     res.status(500).json({ message: 'Failed to add review', error: err.message });
+  }
+};
+
+// One-click admin action: backfills a large batch of realistic reviews per product (see
+// src/utils/seedMoreReviews.js for the exact counts/date ranges). Guarded by a flag row so
+// repeat clicks don't pile on duplicate batches.
+exports.seedBulk = async (req, res) => {
+  try {
+    await sequelize.query(
+      'CREATE TABLE IF NOT EXISTS app_flags (flag_key VARCHAR(100) PRIMARY KEY, created_at DATETIME)'
+    );
+    const [existing] = await sequelize.query(
+      'SELECT 1 FROM app_flags WHERE flag_key = :key',
+      { replacements: { key: SEED_FLAG_KEY } }
+    );
+    if (existing.length) {
+      return res.status(400).json({ message: 'Bulk reviews have already been seeded once.' });
+    }
+
+    const summary = await seedReviews();
+
+    await sequelize.query(
+      'INSERT INTO app_flags (flag_key, created_at) VALUES (:key, NOW())',
+      { replacements: { key: SEED_FLAG_KEY } }
+    );
+
+    res.json({ message: 'Reviews seeded', summary });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to seed reviews', error: err.message });
   }
 };
 
