@@ -214,6 +214,47 @@ exports.handleWebhook = async (req, res) => {
   }
 };
 
+// Admin diagnostic: lists the most recent webhook hits (verified + rejected) straight from the
+// log folder, so a "payment went through but no order showed up" report can be debugged without
+// SSH/file-manager access — just hit this URL as a logged-in admin.
+exports.listWebhookLogs = async (req, res) => {
+  try {
+    const files = fs.existsSync(LOG_DIR)
+      ? fs.readdirSync(LOG_DIR)
+          .map((name) => ({ name, mtime: fs.statSync(path.join(LOG_DIR, name)).mtimeMs }))
+          .sort((a, b) => b.mtime - a.mtime)
+          .slice(0, 30)
+      : [];
+
+    const logs = files.map(({ name }) => {
+      const content = JSON.parse(fs.readFileSync(path.join(LOG_DIR, name), 'utf8'));
+      return {
+        file: name,
+        verified: name.includes('-verified.json'),
+        status: content.body?.status,
+        order_id: content.body?.order_id || content.body?.platform_order_id,
+        payment_status: content.body?.payment_status,
+      };
+    });
+
+    res.json({ count: logs.length, logs });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to read webhook logs', error: err.message });
+  }
+};
+
+// Admin diagnostic: full raw content of one logged webhook hit, by filename from the list above.
+exports.getWebhookLog = async (req, res) => {
+  try {
+    const file = path.basename(req.params.file); // prevent path traversal
+    const filePath = path.join(LOG_DIR, file);
+    if (!fs.existsSync(filePath)) return res.status(404).json({ message: 'Log not found' });
+    res.json(JSON.parse(fs.readFileSync(filePath, 'utf8')));
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to read webhook log', error: err.message });
+  }
+};
+
 // Called by our own frontend (not Shiprocket) when the shopper clicks Buy Now / Proceed to
 // Checkout. We mint the checkout token server-side because it requires our API secret, which
 // must never reach the browser.

@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const shiprocketController = require('../controllers/shiprocketController');
 const catalogController = require('../controllers/shiprocketCatalogController');
+const { requireAdmin } = require('../middleware/auth');
 
 // Give this exact URL to Shiprocket's Fastrr Checkout dashboard
 // (Order Webhook URL field), per https://documenter.getpostman.com/view/25617008/2sB34bL3ig:
@@ -15,5 +16,9 @@ router.post('/checkout-token', shiprocketController.createCheckoutToken);
 router.get('/catalog/products', catalogController.fetchProducts);
 router.get('/catalog/collections', catalogController.fetchCollections);
 router.get('/catalog/products-by-collection', catalogController.fetchProductsByCollection);
+
+// Admin diagnostics: debug "payment done but order missing" reports without server access.
+router.get('/webhook-logs', requireAdmin, shiprocketController.listWebhookLogs);
+router.get('/webhook-logs/:file', requireAdmin, shiprocketController.getWebhookLog);
 
 module.exports = router;

@@ -74,12 +74,16 @@ exports.create = async (req, res) => {
 // through the website) — not tied to a customer login.
 exports.adminCreate = async (req, res) => {
   try {
-    const { productId, customerName, rating, comment } = req.body;
+    const { productId, customerName, rating, comment, date } = req.body;
     if (!productId || !customerName || !rating) {
       return res.status(400).json({ message: 'productId, customerName and rating are required' });
     }
     const product = await Product.findByPk(productId);
     if (!product) return res.status(404).json({ message: 'Product not found' });
+
+    // Lets the admin backdate a review (e.g. one a customer actually sent weeks ago over
+    // WhatsApp) instead of it always showing today's date.
+    const createdAt = date ? new Date(date) : undefined;
 
     const review = await Review.create({
       productId,
@@ -87,6 +91,7 @@ exports.adminCreate = async (req, res) => {
       customerName: String(customerName).trim(),
       rating: Math.min(5, Math.max(1, Number(rating))),
       comment: comment || null,
+      ...(createdAt && !isNaN(createdAt) ? { createdAt, updatedAt: createdAt } : {}),
     });
 
     const full = await Review.findByPk(review.id, { include: [{ model: Product, attributes: ['id', 'title'] }] });

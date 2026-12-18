@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 
-const EMPTY_FORM = { productId: '', customerName: '', rating: 5, comment: '' };
+const EMPTY_FORM = { productId: '', customerName: '', rating: 5, comment: '', date: '' };
 
 export default function Reviews() {
   const [reviews, setReviews] = useState([]);
@@ -87,6 +87,10 @@ export default function Reviews() {
           <div className="form-row">
             <label>Customer name</label>
             <input value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} placeholder="e.g. Priya S." />
+          </div>
+          <div className="form-row">
+            <label>Date (optional)</label>
+            <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
           </div>
           <div className="form-row">
             <label>Rating</label>
