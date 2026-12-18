@@ -33,11 +33,16 @@ exports.adminLogin = async (req, res) => {
 // One form for everyone: admin credentials open the admin panel, customer credentials open the account.
 exports.login = async (req, res) => {
   try {
-    const email = String(req.body.email || '').trim();
+    const identifier = String(req.body.email || '').trim();
     const password = String(req.body.password || '');
-    if (!email || !password) return res.status(400).json({ message: 'Email and password are required' });
+    if (!identifier || !password) return res.status(400).json({ message: 'Email and password are required' });
 
-    const admin = await Admin.findOne({ where: { email } });
+    // The single login field accepts either an email or a phone number — lets a customer who
+    // only ever gave a phone number (e.g. a claimed phone-only Shiprocket checkout) log in too.
+    const isEmail = identifier.includes('@');
+    const where = isEmail ? { email: identifier } : { phone: identifier };
+
+    const admin = isEmail ? await Admin.findOne({ where }) : null;
     if (admin && await bcrypt.compare(password, admin.password)) {
       const token = signToken({ id: admin.id, type: 'admin', role: admin.role });
       return res.json({
@@ -47,7 +52,7 @@ exports.login = async (req, res) => {
       });
     }
 
-    const customer = await Customer.findOne({ where: { email } });
+    const customer = await Customer.findOne({ where });
     if (customer && customer.password && await bcrypt.compare(password, customer.password)) {
       if (customer.status === 'blocked') {
         return res.status(403).json({ message: 'Your account has been blocked' });
@@ -72,7 +77,12 @@ exports.customerRegister = async (req, res) => {
   try {
     const { firstName, lastName, email, phone, password } = req.body;
 
-    const existing = await Customer.findOne({ where: { email } });
+    let existing = await Customer.findOne({ where: { email } });
+    // No lead under this email — a phone-only Shiprocket order (no email collected) may still
+    // have created a lead under this same phone number. Match that too, so it gets claimed.
+    if (!existing && phone) {
+      existing = await Customer.findOne({ where: { phone } });
+    }
     // A real account (has a password) with this email already exists — reject as usual.
     if (existing && existing.password) {
       return res.status(409).json({ message: 'Email already registered' });
@@ -86,6 +96,7 @@ exports.customerRegister = async (req, res) => {
       // My Orders once they set a password here.
       existing.firstName = firstName || existing.firstName;
       existing.lastName = lastName || existing.lastName;
+      existing.email = existing.email || email;
       existing.phone = phone || existing.phone;
       existing.password = hashed;
       existing.source = 'signup';
@@ -107,8 +118,13 @@ exports.customerRegister = async (req, res) => {
 
 exports.customerLogin = async (req, res) => {
   try {
-    const { email, password } = req.body;
-    const customer = await Customer.findOne({ where: { email } });
+    // Accept either field as the identifier so a customer who only ever gave a phone number
+    // (e.g. a phone-only Shiprocket checkout, once claimed) can log in with it too.
+    const { email, phone, password } = req.body;
+    const identifier = email || phone;
+    const customer = identifier
+      ? await Customer.findOne({ where: email ? { email } : { phone: identifier } })
+      : null;
     if (!customer) return res.status(401).json({ message: 'Invalid email or password' });
 
     if (customer.status === 'blocked') {

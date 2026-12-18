@@ -115,13 +115,21 @@ exports.handleWebhook = async (req, res) => {
     const customerEmail = payload.email || shipping.email || 'no-email@organatural.in';
     const customerPhone = payload.phone || shipping.phone || null;
 
-    let customer = await Customer.findOne({ where: { email: customerEmail }, transaction: t });
-    if (!customer && customerEmail !== 'no-email@organatural.in') {
+    const hasRealEmail = customerEmail !== 'no-email@organatural.in';
+    let customer = hasRealEmail
+      ? await Customer.findOne({ where: { email: customerEmail }, transaction: t })
+      : null;
+    // Phone-only checkout (no email collected) — match against an existing lead/account by
+    // phone so repeat phone-only orders, and later claiming, still work.
+    if (!customer && customerPhone) {
+      customer = await Customer.findOne({ where: { phone: customerPhone }, transaction: t });
+    }
+    if (!customer) {
       const [first, ...rest] = customerName.split(' ');
       customer = await Customer.create({
         firstName: first || 'Customer',
         lastName: rest.join(' ') || null,
-        email: customerEmail,
+        email: hasRealEmail ? customerEmail : null,
         phone: customerPhone,
         password: null,
         status: 'active',

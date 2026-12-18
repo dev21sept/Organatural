@@ -31,8 +31,8 @@ export default function Login() {
       {error && <div className="error-text">{error}</div>}
       <form onSubmit={handleSubmit}>
         <div className="form-row">
-          <label>Email</label>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+          <label>Email or Phone Number</label>
+          <input type="text" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
         </div>
         <div className="form-row">
           <label>Password</label>
