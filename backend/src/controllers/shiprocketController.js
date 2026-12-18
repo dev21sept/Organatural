@@ -36,12 +36,18 @@ function safeCompare(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-// Per the spec: "X-Api-HMAC-SHA256 (HMAC SHA256 in Base64 calculated using Api Secret)".
+// The spec documents "X-Api-HMAC-SHA256 (HMAC SHA256 in Base64 calculated using Api Secret)",
+// but in practice this merchant's webhook calls never include that header at all — every real
+// order was being silently rejected. Verifying via a secret token embedded in the webhook URL
+// itself (?token=...) instead, since that's under our control regardless of what Shiprocket
+// sends. The HMAC header is still accepted too, in case Shiprocket starts sending it later.
 function verifySignature(req) {
+  const urlToken = process.env.SHIPROCKET_WEBHOOK_TOKEN;
+  if (urlToken && safeCompare(req.query.token, urlToken)) return true;
+
   const secret = process.env.SHIPROCKET_CHECKOUT_API_SECRET;
-  if (!secret) return false; // fail closed: never accept an unverifiable webhook
   const signature = req.get('x-api-hmac-sha256');
-  if (!signature) return false;
+  if (!secret || !signature) return false;
   const raw = req.rawBody || Buffer.from(JSON.stringify(req.body || {}));
   const expected = crypto.createHmac('sha256', secret).update(raw).digest('base64');
   return safeCompare(signature, expected);
