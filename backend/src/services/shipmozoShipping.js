@@ -1,5 +1,6 @@
-// Pushes a confirmed order to Shipmozo for shipping, and gets it assigned to a courier —
-// fully automatic, no admin action needed.
+// Pushes a confirmed order to Shipmozo for shipping — just the push, so it shows up as a new
+// order in the Shipmozo panel. Courier assignment is done manually from there, by choice (not
+// auto-assigned here).
 // Spec: "API Setup Guide.pdf" (Shipmozo API Integration Guide).
 const shipmozo = require('../config/shipmozoClient');
 const { Order, OrderItem, Product } = require('../models');
@@ -62,7 +63,8 @@ async function buildPushOrderPayload(order) {
   };
 }
 
-// Main entry point: push the order, then try to get it assigned to a courier automatically.
+// Main entry point: just pushes the order to Shipmozo so it appears as a new order there.
+// Courier assignment is left to be done manually from the Shipmozo panel, on purpose.
 // Safe to call more than once for the same order — Shipmozo treats a repeat Push Order as
 // success ("Order is already scheduled"), and we also skip if we've already recorded a push.
 async function pushOrderToShipmozo(orderId) {
@@ -85,54 +87,6 @@ async function pushOrderToShipmozo(orderId) {
     const shipmozoOrderId = pushResult.order_id;
 
     await order.update({ shipmozoStatus: 'pushed', shipmozoOrderId, shipmozoError: null });
-
-    // Try the one-call path first (requires an Auto Assign rule set in the Shipmozo panel).
-    try {
-      const assigned = await shipmozo.post('/auto-assign-order', { order_id: shipmozoOrderId });
-      await order.update({
-        shipmozoStatus: 'assigned',
-        shipmozoAwbNumber: assigned.awb_number,
-        shipmozoCourier: assigned.courier_company,
-      });
-      return;
-    } catch (autoAssignErr) {
-      // No auto-assign rule configured (or no courier available that way) — fall back to
-      // rate-calculator + manual assign so the order still gets shipped automatically.
-      console.warn(`[shipmozo] auto-assign failed for order ${order.orderNumber}, falling back to rate-calculator:`, autoAssignErr.message);
-    }
-
-    const rates = await shipmozo.post('/rate-calculator', {
-      pickup_pincode: Number(process.env.SHIPMOZO_PICKUP_PINCODE || 453331),
-      delivery_pincode: Number(order.shippingPincode),
-      payment_type: payload.payment_type,
-      shipment_type: 'FORWARD',
-      order_amount: Number(order.totalAmount),
-      type_of_package: 'SPS',
-      rov_type: 'ROV_OWNER',
-      cod_amount: payload.cod_amount,
-      weight: payload.weight,
-      dimensions: [{ no_of_box: '1', length: String(payload.length), width: String(payload.width), height: String(payload.height) }],
-    });
-
-    if (!Array.isArray(rates) || !rates.length) {
-      await order.update({ shipmozoError: 'No courier serviceable for this pincode' });
-      return;
-    }
-
-    const cheapest = rates.slice().sort((a, b) => Number(a.total_charges) - Number(b.total_charges))[0];
-    const assigned = await shipmozo.post('/assign-courier', { order_id: shipmozoOrderId, courier_id: Number(cheapest.id) });
-
-    await order.update({
-      shipmozoStatus: 'assigned',
-      shipmozoAwbNumber: assigned.awb_number,
-      shipmozoCourier: cheapest.name,
-    });
-
-    if (cheapest.pickups_automatically_scheduled === 'NO') {
-      await shipmozo.post('/schedule-pickup', { order_id: shipmozoOrderId }).catch((e) => {
-        console.warn(`[shipmozo] schedule-pickup failed for order ${order.orderNumber}:`, e.message);
-      });
-    }
   } catch (err) {
     console.error(`[shipmozo] push failed for order ${order.orderNumber}:`, err.message);
     await order.update({ shipmozoStatus: 'failed', shipmozoError: err.message }).catch(() => {});
