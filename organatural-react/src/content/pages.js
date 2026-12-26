@@ -190,7 +190,7 @@ export const PAGES = {
       ['h', 'SECTION 20 - CONTACT INFORMATION'],
       ['p', 'Questions about the Terms of Service should be sent to us at organatural0@gmail.com.'],
       ['p', 'Our contact information is posted below:'],
-      ['p', 'OrgaNatural\norganatural0@gmail.com\nOffice - 488 Sanskriti Royal City Rau Indore Madhyapradesh Pincode 453331'],
+      ['p', 'OrgaNatural\norganatural0@gmail.com\nOffice - 115 Krishna Paradise Phase 2, Maa Padmavati Colony, Rau - 453331, Dist Indore'],
     ],
   },
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import api, { assetUrl } from '../api/client';
 import { useCart } from '../context/CartContext';
@@ -7,9 +7,111 @@ import { useWishlist } from '../context/WishlistContext';
 import StarRating from '../components/StarRating';
 import ProductCard from '../components/ProductCard';
 import FloatingProductVideo from '../components/FloatingProductVideo';
+import DescriptionAccordion from '../components/DescriptionAccordion';
+import { SantaStageOverlay } from '../components/FlyingSanta';
+import { CircleCheckIcon, GiftDiscountBadge } from '../components/Icons';
+import { SITE } from '../siteConfig';
 import { formatMoney, getVariants, priceOf } from '../utils/money';
 import { startShiprocketCheckout } from '../utils/shiprocketCheckout';
-import { isVideoUrl } from '../utils/media';
+
+function SantaBuyButton({ productId, inStock, onClick }) {
+  const stageRef = useRef(null);
+  const btnRef = useRef(null);
+  const [flightPlan, setFlightPlan] = useState(null);
+  const [cycleKey, setCycleKey] = useState(0);
+  const [giftBounce, setGiftBounce] = useState(false);
+  const [inView, setInView] = useState(true);
+
+  const activeFlightPlan = inStock ? flightPlan : null;
+
+  useEffect(() => {
+    if (!inStock || !productId) return undefined;
+
+    const computePlan = () => {
+      const stage = stageRef.current;
+      const btn = btnRef.current;
+      if (!stage || !btn) return;
+      const stageRect = stage.getBoundingClientRect();
+      const btnRect = btn.getBoundingClientRect();
+      if (stageRect.width <= 0 || btnRect.width <= 0) {
+        setFlightPlan(null);
+        return;
+      }
+
+      const ROW_DURATION_MS = 1650;
+      const laneTop = Math.round(btnRect.top - stageRect.top - 30);
+      const tx = Math.round(btnRect.left + btnRect.width / 2 - stageRect.left);
+      const btnCenterY = btnRect.top + btnRect.height / 2 - stageRect.top;
+      const progress = Math.min(0.85, Math.max(0.15, (tx + 59) / (stageRect.width + 115)));
+      const throwAtMs = Math.round(progress * ROW_DURATION_MS);
+      const dropStartTop = laneTop + 14;
+      const dropY = Math.max(16, Math.round(btnCenterY - dropStartTop - 14));
+
+      setFlightPlan({
+        rows: [{ laneTop, direction: 'ltr', startMs: 0, durationMs: ROW_DURATION_MS }],
+        drops: [{ id: productId, tx, dropStartTop, dropY, throwAtMs, openAtMs: throwAtMs + 280 }],
+        totalFlightMs: ROW_DURATION_MS,
+      });
+    };
+
+    const raf = requestAnimationFrame(computePlan);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(computePlan) : null;
+    if (stageRef.current) ro?.observe(stageRef.current);
+    window.addEventListener('resize', computePlan, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      window.removeEventListener('resize', computePlan);
+    };
+  }, [productId, inStock]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(
+      ([entry]) => setInView(entry.isIntersecting),
+      { threshold: 0.05 }
+    );
+    io.observe(stage);
+    return () => io.disconnect();
+  }, [productId, inStock]);
+
+  useEffect(() => {
+    if (!activeFlightPlan || !inView) return undefined;
+
+    let timers = [];
+    const runCycle = () => {
+      timers.forEach(clearTimeout);
+      timers = [];
+      setGiftBounce(false);
+      setCycleKey((k) => k + 1);
+
+      const drop = activeFlightPlan.drops[0];
+      if (drop) {
+        timers.push(setTimeout(() => setGiftBounce(true), drop.openAtMs));
+        timers.push(setTimeout(() => setGiftBounce(false), drop.openAtMs + 650));
+      }
+      timers.push(setTimeout(runCycle, activeFlightPlan.totalFlightMs + 4200));
+    };
+
+    timers.push(setTimeout(runCycle, 80));
+    return () => timers.forEach(clearTimeout);
+  }, [activeFlightPlan, inView]);
+
+  return (
+    <div ref={stageRef} className="santa-buy-stage">
+      <SantaStageOverlay flightPlan={activeFlightPlan} cycleKey={cycleKey} />
+      <button
+        ref={btnRef}
+        type="button"
+        className={`btn btn-primary btn-buy-now btn-block${giftBounce ? ' btn-buy-gift-hit' : ''}`}
+        onClick={onClick}
+      >
+        Buy it now
+      </button>
+    </div>
+  );
+}
 
 export default function ProductDetail() {
   const { slug } = useParams();
@@ -28,6 +130,8 @@ export default function ProductDetail() {
   const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '' });
   const [reviewError, setReviewError] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
+  const inlineBuyWrapRef = useRef(null);
+  const [inlineBuyVisible, setInlineBuyVisible] = useState(false);
 
   useEffect(() => {
     setProduct(null);
@@ -36,7 +140,10 @@ export default function ProductDetail() {
     setVariantIndex(0);
     setQuantity(1);
     api.get(`/products/slug/${slug}`)
-      .then((res) => setProduct(res.data))
+      .then((res) => {
+        setInlineBuyVisible(false);
+        setProduct(res.data);
+      })
       .catch(() => setNotFound(true));
   }, [slug]);
 
@@ -52,6 +159,23 @@ export default function ProductDetail() {
       .catch(() => setRelated([]));
   }, [product?.id]);
 
+  const productId = product?.id;
+  const inStock = Boolean(product && product.stock > 0);
+
+  // Hide the bottom sticky Buy it now bar whenever the inline Buy it now button is on screen.
+  useEffect(() => {
+    const el = inlineBuyWrapRef.current;
+    if (!el || !productId || !inStock || typeof IntersectionObserver === 'undefined') {
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => setInlineBuyVisible(entry.isIntersecting),
+      { rootMargin: '-64px 0px -70px 0px', threshold: 0.35 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [productId, inStock]);
+
   if (notFound) {
     return (
       <div className="empty-state">
@@ -60,13 +184,14 @@ export default function ProductDetail() {
       </div>
     );
   }
-  if (!product) return <div className="empty-state">Loading…</div>;
+  if (!product) return <div className="empty-state">Loading product details…</div>;
 
   const images = product.images || [];
   const variants = getVariants(product);
   const variant = variants[variantIndex] || null;
   const { now, was } = priceOf(product, variant);
   const soldOut = product.stock <= 0;
+  const discountPct = was && was > now ? Math.round(((was - now) / was) * 100) : 0;
 
   const handleSubmitReview = async (e) => {
     e.preventDefault();
@@ -93,8 +218,6 @@ export default function ProductDetail() {
         fallbackUrl: `${window.location.origin}/cart`,
       });
     } catch (err) {
-      // Shiprocket script not loaded / checkout-token API failed — fall back to our own checkout
-      // rather than leaving the shopper stuck.
       console.error('Shiprocket checkout unavailable, using our own checkout instead:', err);
       addItem(product, quantity, variant);
       navigate('/cart?checkout=1');
@@ -103,33 +226,29 @@ export default function ProductDetail() {
 
   const handleWishlist = () => {
     if (!customer) return navigate('/login');
-    toggleWishlist(product.id);
+    toggleWishlist(product.id).catch(() => {});
   };
 
   return (
     <div>
       <FloatingProductVideo src={product.video} />
+
       <section className="page-width product-detail">
         <div className="pd-gallery">
           <div className="main-image">
-            {images[activeImage] && (
-              isVideoUrl(images[activeImage].url)
-                ? <video src={assetUrl(images[activeImage].url)} controls playsInline />
-                : <img src={assetUrl(images[activeImage].url)} alt={product.title} />
-            )}
+            {images[activeImage] && <img src={assetUrl(images[activeImage].url)} alt={product.title} />}
           </div>
           {images.length > 1 && (
             <div className="pd-thumbs">
               {images.map((img, idx) => (
                 <button
                   key={img.id}
+                  type="button"
                   className={`thumb-btn ${idx === activeImage ? 'active' : ''}`}
                   onClick={() => setActiveImage(idx)}
-                  aria-label={`Show media ${idx + 1}`}
+                  aria-label={`Show image ${idx + 1}`}
                 >
-                  {isVideoUrl(img.url)
-                    ? <video src={assetUrl(img.url)} muted playsInline />
-                    : <img src={assetUrl(img.url)} alt="" />}
+                  <img src={assetUrl(img.url)} alt="" />
                 </button>
               ))}
             </div>
@@ -137,7 +256,6 @@ export default function ProductDetail() {
         </div>
 
         <div className="pd-info">
-          <p className="pd-vendor">OrgaNatural</p>
           <h1>{product.title}</h1>
 
           {reviewData.count > 0 && (
@@ -150,51 +268,99 @@ export default function ProductDetail() {
           <div className="pd-price">
             {was && <span className="was">{formatMoney(was)}</span>}
             <span className="now">{formatMoney(now)}</span>
-            {soldOut ? <span className="badge badge-soldout">Sold out</span> : was && <span className="badge">Sale</span>}
+            {soldOut ? (
+              <span className="badge badge-soldout">Sold out</span>
+            ) : discountPct > 0 ? (
+              <GiftDiscountBadge discountPct={discountPct} />
+            ) : was ? (
+              <span className="badge">Sale</span>
+            ) : null}
           </div>
-          <p className="pd-tax">Tax included. Shipping calculated at checkout.</p>
 
-          {variants.length > 0 && (
-            <fieldset className="variant-picker">
-              <legend>Size</legend>
-              <div className="variant-pills">
-                {variants.map((v, idx) => (
-                  <button
-                    type="button"
-                    key={v.name}
-                    className={`pill ${idx === variantIndex ? 'active' : ''}`}
-                    onClick={() => setVariantIndex(idx)}
-                  >
-                    {v.name}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+          <div className="pd-fssai" aria-label={`FSSAI License Number ${SITE.fssaiLicense}`}>
+            <img src="/images/fssai-logo.png" alt="FSSAI" />
+            <span>{SITE.fssaiLicense}</span>
+          </div>
+
+          <p className="pd-tax">Tax included. Free shipping.</p>
+
+          {!soldOut && (
+            <div className="pd-stock-pill">● In Stock — Freshly packed in small batches</div>
           )}
 
-          <div className="pd-qty">
-            <label>Quantity</label>
-            <div className="qty-control">
-              <button onClick={() => setQuantity((q) => Math.max(1, q - 1))} aria-label="Decrease quantity">−</button>
-              <span>{quantity}</span>
-              <button onClick={() => setQuantity((q) => q + 1)} aria-label="Increase quantity">+</button>
+          <div className="pd-options-row">
+            {variants.length > 0 && (
+              <fieldset className="variant-picker">
+                <legend>Pack Size</legend>
+                <div className="variant-pills">
+                  {variants.map((v, idx) => (
+                    <button
+                      type="button"
+                      key={v.name}
+                      className={`pill ${idx === variantIndex ? 'active' : ''}`}
+                      onClick={() => setVariantIndex(idx)}
+                    >
+                      {v.name}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            <div className="pd-qty">
+              <label>Quantity</label>
+              <div className="qty-control">
+                <button type="button" onClick={() => setQuantity((q) => Math.max(1, q - 1))} aria-label="Decrease quantity">−</button>
+                <span>{quantity}</span>
+                <button type="button" onClick={() => setQuantity((q) => q + 1)} aria-label="Increase quantity">+</button>
+              </div>
             </div>
           </div>
 
           <div className="pd-buttons">
-            <button className="btn btn-outline btn-block" onClick={handleAddToCart} disabled={soldOut}>
+            <button type="button" className="btn btn-outline btn-block" onClick={handleAddToCart} disabled={soldOut}>
               {soldOut ? 'Sold out' : 'Add to cart'}
             </button>
             {!soldOut && (
-              <button className="btn btn-primary btn-buy-now btn-block" onClick={handleBuyNow}>Buy it now</button>
+              <div ref={inlineBuyWrapRef}>
+                <SantaBuyButton productId={product.id} inStock={!soldOut} onClick={handleBuyNow} />
+              </div>
             )}
           </div>
 
-          <button className="link-btn" onClick={handleWishlist} style={{ marginBottom: 20 }}>
+          {!soldOut && (
+            <div
+              className={`pd-buy-sticky${inlineBuyVisible ? ' pd-buy-sticky-hidden' : ''}`}
+              aria-hidden={inlineBuyVisible}
+            >
+              <button
+                type="button"
+                className="btn btn-primary btn-buy-now btn-block"
+                tabIndex={inlineBuyVisible ? -1 : 0}
+                onClick={handleBuyNow}
+              >
+                Buy it now
+              </button>
+            </div>
+          )}
+
+          <button type="button" className="link-btn pd-wishlist-btn" onClick={handleWishlist} style={{ marginBottom: 14 }}>
             {isWishlisted(product.id) ? '♥ Saved to wishlist' : '♡ Add to wishlist'}
           </button>
 
-          {product.description && <div className="pd-desc">{product.description}</div>}
+          <div className="pd-mobile-highlights">
+            <div><CircleCheckIcon /><span>Trusted by 20,000+ Customers</span></div>
+            <div><CircleCheckIcon /><span>Free Shipping</span></div>
+            <div><CircleCheckIcon /><span>No Added Sugar</span></div>
+            <div><CircleCheckIcon /><span>Freshly Packed</span></div>
+            <div className="pd-mobile-highlight-full">
+              <CircleCheckIcon /><span>FLAT 10% OFF ON ALL PREPAID ORDERS</span>
+            </div>
+          </div>
+
+          {product.description && (
+            <DescriptionAccordion key={product.id} description={product.description} />
+          )}
         </div>
       </section>
 
@@ -230,20 +396,29 @@ export default function ProductDetail() {
 
         {reviewData.reviews.length === 0 && <p className="muted">No reviews yet. Be the first to review this product!</p>}
 
-        {reviewData.reviews.map((r) => (
-          <div key={r.id} className="review-item">
-            <div className="review-head">
-              <strong>{r.customerName}</strong>
-              <span className="muted">{new Date(r.createdAt).toLocaleDateString('en-IN')}</span>
-            </div>
-            <StarRating value={r.rating} />
-            {r.comment && <p>{r.comment}</p>}
+        {reviewData.reviews.length > 0 && (
+          <div className="pd-reviews-track">
+            {reviewData.reviews.map((r) => (
+              <div key={r.id} className="testimonial-card">
+                <StarRating value={r.rating} size={15} />
+                {r.image && (
+                  <div className="pd-review-photo">
+                    <img src={assetUrl(r.image)} alt={`Review by ${r.customerName}`} loading="lazy" decoding="async" />
+                  </div>
+                )}
+                {r.comment && <p>“{r.comment}”</p>}
+                <div className="testimonial-author">
+                  {r.customerName}
+                  <span>{new Date(r.createdAt).toLocaleDateString('en-IN')}</span>
+                </div>
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </section>
 
       {related.length > 0 && (
-        <section className="section">
+        <section className="section section-alt">
           <div className="page-width">
             <h2 className="related-heading">You may also like</h2>
             <div className="product-grid four">

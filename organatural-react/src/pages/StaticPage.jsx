@@ -24,14 +24,17 @@ export default function StaticPage({ pageKey }) {
 
   return (
     <div className="section">
-      <article className="page-width page-narrow rte">
-        <h1 className="page-title">{page.title}</h1>
-        {page.blocks.map(([type, content], i) => {
-          if (type === 'h') return <h2 key={i}>{content}</h2>;
-          if (type === 'ul') return <ul key={i}>{content.map((li, j) => <li key={j}><RichText text={li} /></li>)}</ul>;
-          return <p key={i}><RichText text={content} /></p>;
-        })}
-      </article>
+      <div className="page-width page-narrow">
+        <article className="policy-card rte">
+          <span className="section-eyebrow">OrgaNatural Policies</span>
+          <h1 className="page-title">{page.title}</h1>
+          {page.blocks.map(([type, content], i) => {
+            if (type === 'h') return <h2 key={i}>{content}</h2>;
+            if (type === 'ul') return <ul key={i}>{content.map((li, j) => <li key={j}><RichText text={li} /></li>)}</ul>;
+            return <p key={i}><RichText text={content} /></p>;
+          })}
+        </article>
+      </div>
     </div>
   );
 }

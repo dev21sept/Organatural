@@ -9,6 +9,7 @@ const Review = sequelize.define('Review', {
   customerName: { type: DataTypes.STRING, allowNull: false },
   rating: { type: DataTypes.INTEGER, allowNull: false, validate: { min: 1, max: 5 } },
   comment: { type: DataTypes.TEXT, allowNull: true },
+  image: { type: DataTypes.STRING, allowNull: true },
 }, {
   tableName: 'reviews',
   timestamps: true,

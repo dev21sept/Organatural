@@ -15,10 +15,12 @@ export function WishlistProvider({ children }) {
       setLoaded(true);
       return;
     }
-    api.get('/wishlist/my').then((res) => {
-      setProductIds(new Set(res.data.map((item) => item.productId)));
-      setLoaded(true);
-    });
+    api.get('/wishlist/my')
+      .then((res) => {
+        setProductIds(new Set(res.data.map((item) => item.productId)));
+      })
+      .catch(() => setProductIds(new Set()))
+      .finally(() => setLoaded(true));
   };
 
   useEffect(refresh, [customer]);

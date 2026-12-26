@@ -11,7 +11,10 @@ function normaliseBackendUrl(raw) {
   return url.replace(/\/+$/, '').replace(/\/api$/i, '');
 }
 
-export const API_BASE_URL = normaliseBackendUrl(import.meta.env.VITE_API_URL);
+export const API_BASE_URL =
+  import.meta.env.DEV && import.meta.env.VITE_USE_DEV_PROXY === 'true'
+    ? ''
+    : normaliseBackendUrl(import.meta.env.VITE_API_URL);
 
 const api = axios.create({ baseURL: `${API_BASE_URL}/api` });
 

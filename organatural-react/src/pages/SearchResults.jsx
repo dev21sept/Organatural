@@ -18,7 +18,8 @@ export default function SearchResults() {
     setLoading(true);
     api
       .get('/products', { params: { search: q, status: 'active', limit: 50 } })
-      .then((res) => setProducts(res.data.products))
+      .then((res) => setProducts(res.data.products || []))
+      .catch(() => setProducts([]))
       .finally(() => setLoading(false));
   }, [q]);
 

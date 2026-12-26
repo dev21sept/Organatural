@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import api from '../api/client';
-import ProductCard from '../components/ProductCard';
+import ProductCard, { ProductGridSkeleton } from '../components/ProductCard';
 import { cardPrice } from '../utils/money';
 
 const TITLES = {
-  'featured-collection': 'Featured collection',
-  all: 'Products',
+  'featured-collection': 'Featured Collection',
+  all: 'All Products',
 };
 
 const SORTS = {
@@ -23,6 +23,7 @@ export default function Collection() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
   const category = searchParams.get('category') || '';
   const sort = SORTS[searchParams.get('sort')] ? searchParams.get('sort') : 'featured';
 
@@ -36,13 +37,21 @@ export default function Collection() {
     api.get('/categories').then((res) => setCategories(res.data)).catch(() => setCategories([]));
   }, []);
 
-  useEffect(() => {
+  const loadProducts = () => {
     setLoading(true);
+    setFetchError(false);
     api
       .get('/products', { params: { status: 'active', category: category || undefined, limit: 100 } })
-      .then((res) => setProducts(res.data.products))
-      .catch(() => setProducts([]))
+      .then((res) => setProducts(res.data.products || []))
+      .catch(() => {
+        setProducts([]);
+        setFetchError(true);
+      })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadProducts();
   }, [category]);
 
   const sorted = useMemo(() => {
@@ -50,24 +59,42 @@ export default function Collection() {
     return fn ? [...products].sort(fn) : products;
   }, [products, sort]);
 
-  const title = TITLES[handle] || 'Products';
+  const activeCategoryName = categories.find((c) => String(c.id) === String(category))?.name;
+  const title = activeCategoryName || TITLES[handle] || 'Products';
 
   return (
     <div className="section">
       <div className="page-width">
+        <span className="section-eyebrow">OrgaNatural Store</span>
         <h1 className="collection-title">{title}</h1>
+
+        {categories.length > 0 && (
+          <div className="filter-pills" role="tablist" aria-label="Filter by category">
+            <button
+              type="button"
+              className={`filter-pill ${!category ? 'active' : ''}`}
+              onClick={() => setParam('category', '')}
+            >
+              All
+            </button>
+            {categories.map((c) => (
+              <button
+                type="button"
+                key={c.id}
+                className={`filter-pill ${String(category) === String(c.id) ? 'active' : ''}`}
+                onClick={() => setParam('category', String(c.id))}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="facets">
           <div className="facet-group">
-            {categories.length > 1 && (
-              <label>
-                <span>Filter:</span>
-                <select value={category} onChange={(e) => setParam('category', e.target.value)}>
-                  <option value="">All</option>
-                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </label>
-            )}
+            <span className="muted">
+              {loading ? 'Loading products…' : `${sorted.length} product${sorted.length === 1 ? '' : 's'}`}
+            </span>
           </div>
           <div className="facet-group">
             <label>
@@ -76,13 +103,26 @@ export default function Collection() {
                 {Object.entries(SORTS).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
               </select>
             </label>
-            <span className="muted">{sorted.length} product{sorted.length === 1 ? '' : 's'}</span>
           </div>
         </div>
 
-        {loading && <div className="empty-state">Loading…</div>}
-        {!loading && sorted.length === 0 && <div className="empty-state">No products found.</div>}
-        {!loading && sorted.length > 0 && (
+        {loading && <ProductGridSkeleton count={6} />}
+
+        {!loading && fetchError && (
+          <div className="error-card">
+            <h3 style={{ fontSize: 22, marginBottom: 8 }}>Unable to load products</h3>
+            <p className="muted" style={{ marginBottom: 18 }}>
+              Backend API se connection nahi ho paya. Server start hone par dubara try karein.
+            </p>
+            <button type="button" className="btn btn-primary btn-sm" onClick={loadProducts}>Retry</button>
+          </div>
+        )}
+
+        {!loading && !fetchError && sorted.length === 0 && (
+          <div className="empty-state">No products found in this selection.</div>
+        )}
+
+        {!loading && !fetchError && sorted.length > 0 && (
           <div className="product-grid">
             {sorted.map((p) => <ProductCard key={p.id} product={p} />)}
           </div>

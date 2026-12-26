@@ -1,35 +1,84 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import api, { assetUrl } from '../api/client';
+import { ArrowRightIcon, SparkleIcon } from '../components/Icons';
+import { SUCCESS_STORY } from '../content/successStory';
 
 export default function Blog() {
-  const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    api.get('/blog').then((res) => setPosts(res.data)).finally(() => setLoading(false));
-  }, []);
+  const [expanded, setExpanded] = useState(true);
 
   return (
     <div className="section">
-      <div className="section-heading">
-        <h2>Our Journal</h2>
-        <p>Stories, tips and news from OrgaNatural</p>
-      </div>
+      <div className="page-width">
+        <div className="section-heading">
+          <span className="section-eyebrow">Stories &amp; Milestones</span>
+          <h2>Our Journey</h2>
+          <p>The real journey, lessons, and healthy living stories behind OrgaNatural</p>
+        </div>
 
-      {loading && <div className="empty-state">Loading…</div>}
-      {!loading && posts.length === 0 && <div className="empty-state">No articles published yet.</div>}
+        {/* Featured Founder Success Story */}
+        <article className="journal-story-card">
+          <div className="journal-story-hero">
+            <div className="journal-story-intro">
+              <div className="journal-badge">
+                <SparkleIcon width={14} height={14} />
+                {SUCCESS_STORY.badge}
+              </div>
+              <h1>{SUCCESS_STORY.title}</h1>
+              <p className="journal-subtitle">{SUCCESS_STORY.subtitle}</p>
 
-      <div className="container" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 28 }}>
-        {posts.map((post) => (
-          <Link to={`/blog/${post.slug}`} key={post.id} className="product-card">
-            <div className="thumb">
-              {post.image && <img src={assetUrl(post.image)} alt={post.title} />}
+              <div className="journal-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setExpanded((v) => !v)}
+                >
+                  {expanded ? 'Hide Story Chapters' : 'Read Full Story'}
+                </button>
+                <Link to={`/blog/${SUCCESS_STORY.slug}`} className="btn btn-outline">
+                  Open Full Article <ArrowRightIcon width={15} height={15} />
+                </Link>
+              </div>
             </div>
-            <h3 style={{ fontSize: 17, marginBottom: 8 }}>{post.title}</h3>
-            {post.excerpt && <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.5 }}>{post.excerpt}</p>}
-          </Link>
-        ))}
+
+            <div className="journal-story-cover">
+              <img src={SUCCESS_STORY.coverImage} alt="OrgaNatural Date Bites & Dry Fruits" />
+            </div>
+          </div>
+
+          {/* Key Milestones Strip */}
+          <div className="journal-stats-grid">
+            {SUCCESS_STORY.stats.map((s) => (
+              <div className="journal-stat" key={s.label}>
+                <strong>{s.value}</strong>
+                <span>{s.label}</span>
+              </div>
+            ))}
+          </div>
+
+          {expanded && (
+            <div className="journal-story-body">
+              <div className="journal-timeline">
+                {SUCCESS_STORY.chapters.map((ch, idx) => (
+                  <div className="journal-chapter" key={ch.period}>
+                    <div className="journal-chapter-marker">
+                      <span>{String(idx + 1).padStart(2, '0')}</span>
+                    </div>
+                    <div className="journal-chapter-content">
+                      <span className="journal-period">{ch.period}</span>
+                      <h3>{ch.title}</h3>
+                      <p>{ch.body}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <blockquote className="journal-quote">
+                <p>{SUCCESS_STORY.quote}</p>
+                <footer>— {SUCCESS_STORY.author} · {SUCCESS_STORY.publishedLabel}</footer>
+              </blockquote>
+            </div>
+          )}
+        </article>
       </div>
     </div>
   );

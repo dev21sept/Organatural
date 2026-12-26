@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { WishlistProvider } from './context/WishlistContext';
@@ -16,19 +16,27 @@ import Blog from './pages/Blog';
 import BlogPost from './pages/BlogPost';
 import SearchResults from './pages/SearchResults';
 import Wishlist from './pages/Wishlist';
-import CollectionsList from './pages/CollectionsList';
 import Addresses from './pages/Addresses';
 import NotFound from './pages/NotFound';
 import StaticPage from './pages/StaticPage';
+import About from './pages/About';
 import ShiprocketCloseButton from './components/ShiprocketCloseButton';
-import WhatsAppButton from './components/WhatsAppButton';
 
 // Admin panel lives at /admin and is code-split: shoppers never download it.
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 
+function ScrollToTop() {
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname, search]);
+  return null;
+}
+
 function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Routes>
         <Route
           path="/admin/*"
@@ -50,12 +58,12 @@ function Storefront() {
         <CartProvider>
         <WishlistProvider>
           <ShiprocketCloseButton />
-          <WhatsAppButton />
           <Routes>
             <Route element={<Layout />}>
               <Route index element={<Home />} />
               <Route path="collection" element={<Collection />} />
               <Route path="collections/:handle" element={<Collection />} />
+              <Route path="pages/about-us" element={<About />} />
               <Route path="pages/:handle" element={<StaticPage />} />
               <Route path="policies/privacy-policy" element={<StaticPage pageKey="privacy-policy" />} />
               <Route path="products/:slug" element={<ProductDetail />} />
@@ -68,7 +76,6 @@ function Storefront() {
               <Route path="blog/:slug" element={<BlogPost />} />
               <Route path="search" element={<SearchResults />} />
               <Route path="wishlist" element={<Wishlist />} />
-              <Route path="collections" element={<CollectionsList />} />
               <Route path="account/addresses" element={<Addresses />} />
               <Route path="*" element={<NotFound />} />
             </Route>

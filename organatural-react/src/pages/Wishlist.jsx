@@ -16,7 +16,10 @@ export default function Wishlist() {
       navigate('/login');
       return;
     }
-    api.get('/wishlist/my').then((res) => setItems(res.data)).finally(() => setLoading(false));
+    api.get('/wishlist/my')
+      .then((res) => setItems(res.data))
+      .catch(() => setItems([]))
+      .finally(() => setLoading(false));
   }, [customer, authLoading]);
 
   if (authLoading || loading) return <div className="empty-state">Loading…</div>;

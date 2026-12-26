@@ -1,6 +1,7 @@
 const { fn, col } = require('sequelize');
 const { Review, Product, Order, OrderItem, Customer } = require('../models');
 const sequelize = require('../config/db');
+const { deleteStoredImagesByUrls } = require('../middleware/upload');
 const { seedReviews } = require('../utils/seedMoreReviews');
 
 const SEED_FLAG_KEY = 'bulk_reviews_seed_v1';
@@ -70,6 +71,15 @@ exports.create = async (req, res) => {
   }
 };
 
+function parseReviewDate(raw) {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  const dt = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? new Date(`${trimmed}T12:00:00.000Z`)
+    : new Date(trimmed);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
 // Admin adds a review directly (e.g. one a customer sent over WhatsApp/email rather than
 // through the website) — not tied to a customer login.
 exports.adminCreate = async (req, res) => {
@@ -83,7 +93,7 @@ exports.adminCreate = async (req, res) => {
 
     // Lets the admin backdate a review (e.g. one a customer actually sent weeks ago over
     // WhatsApp) instead of it always showing today's date.
-    const createdAt = date ? new Date(date) : undefined;
+    const createdAt = parseReviewDate(date);
 
     const review = await Review.create({
       productId,
@@ -91,13 +101,64 @@ exports.adminCreate = async (req, res) => {
       customerName: String(customerName).trim(),
       rating: Math.min(5, Math.max(1, Number(rating))),
       comment: comment || null,
-      ...(createdAt && !isNaN(createdAt) ? { createdAt, updatedAt: createdAt } : {}),
+      image: req.file ? `/uploads/products/${req.file.filename}` : null,
+      ...(createdAt ? { createdAt, updatedAt: createdAt } : {}),
     });
 
     const full = await Review.findByPk(review.id, { include: [{ model: Product, attributes: ['id', 'title'] }] });
     res.status(201).json(full);
   } catch (err) {
     res.status(500).json({ message: 'Failed to add review', error: err.message });
+  }
+};
+
+exports.adminUpdate = async (req, res) => {
+  try {
+    const review = await Review.findByPk(req.params.id);
+    if (!review) return res.status(404).json({ message: 'Review not found' });
+
+    const { productId, customerName, rating, comment, date, removeImage } = req.body;
+
+    if (productId) {
+      const product = await Product.findByPk(productId);
+      if (!product) return res.status(404).json({ message: 'Product not found' });
+      review.productId = product.id;
+    }
+    if (customerName !== undefined && String(customerName).trim()) {
+      review.customerName = String(customerName).trim();
+    }
+    if (rating !== undefined && rating !== '') {
+      review.rating = Math.min(5, Math.max(1, Number(rating)));
+    }
+    if (comment !== undefined) {
+      review.comment = comment ? String(comment).trim() : null;
+    }
+
+    let oldImageToDelete = null;
+    if (req.file) {
+      oldImageToDelete = review.image;
+      review.image = `/uploads/products/${req.file.filename}`;
+    } else if (removeImage === 'true' && review.image) {
+      oldImageToDelete = review.image;
+      review.image = null;
+    }
+
+    await review.save();
+    if (oldImageToDelete) await deleteStoredImagesByUrls(oldImageToDelete);
+
+    const parsedDate = parseReviewDate(date);
+    if (parsedDate) {
+      // Sequelize timestamps:true ignores manual createdAt mutations on update(), so update directly.
+      await sequelize.query(
+        'UPDATE reviews SET createdAt = :dt, updatedAt = :dt WHERE id = :id',
+        { replacements: { dt: parsedDate, id: review.id } }
+      );
+    }
+
+    const full = await Review.findByPk(review.id, { include: [{ model: Product, attributes: ['id', 'title'] }] });
+    res.json(full);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update review', error: err.message });
   }
 };
 
@@ -133,6 +194,8 @@ exports.seedBulk = async (req, res) => {
 exports.remove = async (req, res) => {
   const review = await Review.findByPk(req.params.id);
   if (!review) return res.status(404).json({ message: 'Review not found' });
+  const imageUrl = review.image;
   await review.destroy();
+  if (imageUrl) await deleteStoredImagesByUrls(imageUrl);
   res.json({ message: 'Review deleted' });
 };

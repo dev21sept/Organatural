@@ -51,6 +51,21 @@ async function runOneOffMigrations() {
       console.log(`[migrate] orders.${column} added.`);
     }
   }
+
+  // Admin-uploaded product review photos & guest/WhatsApp admin reviews.
+  if (!(await columnExists('reviews', 'image'))) {
+    await sequelize.query('ALTER TABLE reviews ADD COLUMN image VARCHAR(255) NULL');
+    console.log('[migrate] reviews.image added.');
+  }
+  const [reviewsCustomerCol] = await sequelize.query(
+    `SELECT IS_NULLABLE FROM information_schema.columns
+     WHERE table_schema = :db AND table_name = 'reviews' AND column_name = 'customerId'`,
+    { replacements: { db: dbName } }
+  );
+  if (reviewsCustomerCol[0] && reviewsCustomerCol[0].IS_NULLABLE === 'NO') {
+    await sequelize.query('ALTER TABLE reviews MODIFY COLUMN customerId INT NULL');
+    console.log('[migrate] reviews.customerId made nullable.');
+  }
 }
 
 async function start() {

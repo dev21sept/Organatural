@@ -17,6 +17,7 @@ export function CartProvider({ children }) {
     }
   });
   const [lastAdded, setLastAdded] = useState(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
@@ -40,6 +41,7 @@ export function CartProvider({ children }) {
       return [...prev, line];
     });
     setLastAdded(line);
+    setDrawerOpen(true);
   };
 
   const removeItem = (key) => setItems((prev) => prev.filter((i) => i.key !== key));
@@ -51,13 +53,28 @@ export function CartProvider({ children }) {
 
   const clearCart = () => setItems([]);
   const dismissLastAdded = () => setLastAdded(null);
+  const openDrawer = () => setDrawerOpen(true);
+  const closeDrawer = () => setDrawerOpen(false);
 
   const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
     <CartContext.Provider
-      value={{ items, addItem, updateQuantity, removeItem, clearCart, subtotal, totalItems, lastAdded, dismissLastAdded }}
+      value={{
+        items,
+        addItem,
+        updateQuantity,
+        removeItem,
+        clearCart,
+        subtotal,
+        totalItems,
+        lastAdded,
+        dismissLastAdded,
+        drawerOpen,
+        openDrawer,
+        closeDrawer,
+      }}
     >
       {children}
     </CartContext.Provider>
