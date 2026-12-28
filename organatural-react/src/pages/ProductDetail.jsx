@@ -10,7 +10,15 @@ import FloatingProductVideo from '../components/FloatingProductVideo';
 import DescriptionAccordion from '../components/DescriptionAccordion';
 import { SantaStageOverlay } from '../components/FlyingSanta';
 import { CircleCheckIcon, GiftDiscountBadge } from '../components/Icons';
+import PhotoLightbox from '../components/PhotoLightbox';
 import { SITE } from '../siteConfig';
+
+const MAX_REVIEW_PHOTOS = 6;
+
+function getReviewPhotos(review) {
+  if (Array.isArray(review?.images) && review.images.length) return review.images;
+  return review?.image ? [review.image] : [];
+}
 import { formatMoney, getVariants, priceOf } from '../utils/money';
 import { startShiprocketCheckout } from '../utils/shiprocketCheckout';
 
@@ -128,8 +136,11 @@ export default function ProductDetail() {
 
   const [reviewData, setReviewData] = useState({ reviews: [], average: null, count: 0 });
   const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '' });
+  const [reviewPhotos, setReviewPhotos] = useState([]);
+  const [reviewEligibility, setReviewEligibility] = useState(null);
   const [reviewError, setReviewError] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [lightbox, setLightbox] = useState(null);
   const inlineBuyWrapRef = useRef(null);
   const [inlineBuyVisible, setInlineBuyVisible] = useState(false);
 
@@ -139,6 +150,10 @@ export default function ProductDetail() {
     setActiveImage(0);
     setVariantIndex(0);
     setQuantity(1);
+    setReviewPhotos((prev) => {
+      prev.forEach((item) => URL.revokeObjectURL(item.preview));
+      return [];
+    });
     api.get(`/products/slug/${slug}`)
       .then((res) => {
         setInlineBuyVisible(false);
@@ -158,6 +173,18 @@ export default function ProductDetail() {
       .then((res) => setRelated(res.data.products.filter((p) => p.id !== product.id).slice(0, 4)))
       .catch(() => setRelated([]));
   }, [product?.id]);
+
+  useEffect(() => {
+    if (!product?.id || !customer) {
+      setReviewEligibility(null);
+      return;
+    }
+    let cancelled = false;
+    api.get(`/reviews/eligibility/${product.id}`)
+      .then((res) => { if (!cancelled) setReviewEligibility(res.data); })
+      .catch(() => { if (!cancelled) setReviewEligibility({ purchased: false, alreadyReviewed: false, canReview: false }); });
+    return () => { cancelled = true; };
+  }, [product?.id, customer]);
 
   const productId = product?.id;
   const inStock = Boolean(product && product.stock > 0);
@@ -193,13 +220,45 @@ export default function ProductDetail() {
   const soldOut = product.stock <= 0;
   const discountPct = was && was > now ? Math.round(((was - now) / was) * 100) : 0;
 
+  const handleReviewPhotoSelect = (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+    const remaining = MAX_REVIEW_PHOTOS - reviewPhotos.length;
+    if (remaining <= 0) return;
+    const next = files.slice(0, remaining).map((file) => ({
+      file,
+      preview: URL.createObjectURL(file),
+    }));
+    setReviewPhotos((prev) => [...prev, ...next]);
+  };
+
+  const removeReviewPhoto = (idx) => {
+    setReviewPhotos((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.preview);
+      return prev.filter((_, i) => i !== idx);
+    });
+  };
+
   const handleSubmitReview = async (e) => {
     e.preventDefault();
     setReviewError('');
     setSubmittingReview(true);
     try {
-      await api.post('/reviews', { productId: product.id, rating: reviewForm.rating, comment: reviewForm.comment });
+      const fd = new FormData();
+      fd.append('productId', product.id);
+      fd.append('rating', reviewForm.rating);
+      fd.append('comment', reviewForm.comment);
+      reviewPhotos.forEach((item) => fd.append('images', item.file));
+
+      await api.post('/reviews', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
       setReviewForm({ rating: 5, comment: '' });
+      reviewPhotos.forEach((item) => URL.revokeObjectURL(item.preview));
+      setReviewPhotos([]);
+      setReviewEligibility({ purchased: true, alreadyReviewed: true, canReview: false });
       loadReviews(product.id);
     } catch (err) {
       setReviewError(err.response?.data?.message || 'Failed to submit review');
@@ -367,7 +426,25 @@ export default function ProductDetail() {
       <section className="page-width pd-reviews">
         <h2>Customer Reviews</h2>
 
-        {customer ? (
+        {!customer && (
+          <p className="muted" style={{ marginBottom: 28 }}>
+            <Link to="/login" className="text-link">Sign in</Link> to write a review (available for customers who ordered this product).
+          </p>
+        )}
+
+        {customer && reviewEligibility?.alreadyReviewed && (
+          <p className="muted" style={{ marginBottom: 28 }}>
+            Thank you! You have already reviewed this product.
+          </p>
+        )}
+
+        {customer && reviewEligibility && !reviewEligibility.purchased && !reviewEligibility.alreadyReviewed && (
+          <p className="muted" style={{ marginBottom: 28 }}>
+            Only customers who have ordered this product from our website can write a review.
+          </p>
+        )}
+
+        {customer && reviewEligibility?.canReview && (
           <form onSubmit={handleSubmitReview} className="review-form">
             <div style={{ marginBottom: 14 }}>
               <label style={{ display: 'block', fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>Your Rating</label>
@@ -383,39 +460,96 @@ export default function ProductDetail() {
                 placeholder="Share your experience with this product…"
               />
             </div>
+            <div className="form-row">
+              <label>Add Photos (Optional, up to {MAX_REVIEW_PHOTOS})</label>
+              <div className="review-photo-upload-grid">
+                {reviewPhotos.map((item, idx) => (
+                  <div className="review-photo-thumb" key={item.preview}>
+                    <button
+                      type="button"
+                      className="review-photo-preview-btn"
+                      onClick={() => setLightbox({ images: reviewPhotos.map((p) => p.preview), index: idx })}
+                      aria-label={`Preview photo ${idx + 1}`}
+                    >
+                      <img src={item.preview} alt={`Upload preview ${idx + 1}`} />
+                    </button>
+                    <button
+                      type="button"
+                      className="review-photo-remove"
+                      onClick={() => removeReviewPhoto(idx)}
+                      aria-label="Remove photo"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                {reviewPhotos.length < MAX_REVIEW_PHOTOS && (
+                  <label className="review-photo-add">
+                    <span>+ Add Photo</span>
+                    <input type="file" accept="image/*" multiple hidden onChange={handleReviewPhotoSelect} />
+                  </label>
+                )}
+              </div>
+            </div>
             {reviewError && <div className="error-text">{reviewError}</div>}
             <button type="submit" className="btn btn-primary" disabled={submittingReview}>
               {submittingReview ? 'Submitting…' : 'Submit Review'}
             </button>
           </form>
-        ) : (
-          <p className="muted" style={{ marginBottom: 28 }}>
-            <Link to="/login" className="text-link">Sign in</Link> to write a review.
-          </p>
         )}
 
         {reviewData.reviews.length === 0 && <p className="muted">No reviews yet. Be the first to review this product!</p>}
 
         {reviewData.reviews.length > 0 && (
           <div className="pd-reviews-track">
-            {reviewData.reviews.map((r) => (
-              <div key={r.id} className="testimonial-card">
-                <StarRating value={r.rating} size={15} />
-                {r.image && (
-                  <div className="pd-review-photo">
-                    <img src={assetUrl(r.image)} alt={`Review by ${r.customerName}`} loading="lazy" decoding="async" />
+            {reviewData.reviews.map((r) => {
+              const photos = getReviewPhotos(r);
+              return (
+                <div key={r.id} className="testimonial-card">
+                  <StarRating value={r.rating} size={15} />
+                  {photos.length === 1 && (
+                    <button
+                      type="button"
+                      className="pd-review-photo"
+                      onClick={() => setLightbox({ images: photos, index: 0 })}
+                      aria-label={`Open review photo by ${r.customerName}`}
+                    >
+                      <img src={assetUrl(photos[0])} alt={`Review by ${r.customerName}`} loading="lazy" decoding="async" />
+                    </button>
+                  )}
+                  {photos.length > 1 && (
+                    <div className="pd-review-photos-grid">
+                      {photos.map((url, idx) => (
+                        <button
+                          key={url + idx}
+                          type="button"
+                          className="pd-review-photo-tile"
+                          onClick={() => setLightbox({ images: photos, index: idx })}
+                          aria-label={`Open review photo ${idx + 1} by ${r.customerName}`}
+                        >
+                          <img src={assetUrl(url)} alt={`Review ${idx + 1} by ${r.customerName}`} loading="lazy" decoding="async" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {r.comment && <p>“{r.comment}”</p>}
+                  <div className="testimonial-author">
+                    {r.customerName}
+                    <span>{new Date(r.createdAt).toLocaleDateString('en-IN')}</span>
                   </div>
-                )}
-                {r.comment && <p>“{r.comment}”</p>}
-                <div className="testimonial-author">
-                  {r.customerName}
-                  <span>{new Date(r.createdAt).toLocaleDateString('en-IN')}</span>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
+
+      <PhotoLightbox
+        images={lightbox?.images || []}
+        index={lightbox?.index || 0}
+        onIndexChange={(idx) => setLightbox((prev) => (prev ? { ...prev, index: idx } : prev))}
+        onClose={() => setLightbox(null)}
+      />
 
       {related.length > 0 && (
         <section className="section section-alt">

@@ -57,6 +57,10 @@ async function runOneOffMigrations() {
     await sequelize.query('ALTER TABLE reviews ADD COLUMN image VARCHAR(255) NULL');
     console.log('[migrate] reviews.image added.');
   }
+  if (!(await columnExists('reviews', 'images'))) {
+    await sequelize.query('ALTER TABLE reviews ADD COLUMN images JSON NULL');
+    console.log('[migrate] reviews.images added.');
+  }
   const [reviewsCustomerCol] = await sequelize.query(
     `SELECT IS_NULLABLE FROM information_schema.columns
      WHERE table_schema = :db AND table_name = 'reviews' AND column_name = 'customerId'`,
@@ -65,6 +69,12 @@ async function runOneOffMigrations() {
   if (reviewsCustomerCol[0] && reviewsCustomerCol[0].IS_NULLABLE === 'NO') {
     await sequelize.query('ALTER TABLE reviews MODIFY COLUMN customerId INT NULL');
     console.log('[migrate] reviews.customerId made nullable.');
+  }
+
+  // Serial/display order on products (1, 2, 3...) controlled from admin.
+  if (!(await columnExists('products', 'sortOrder'))) {
+    await sequelize.query('ALTER TABLE products ADD COLUMN sortOrder INT NULL');
+    console.log('[migrate] products.sortOrder added.');
   }
 }
 

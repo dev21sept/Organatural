@@ -36,6 +36,15 @@ export default function Products() {
     load();
   };
 
+  const handleSortOrderChange = async (product, rawValue) => {
+    const trimmed = String(rawValue ?? '').trim();
+    const nextVal = trimmed === '' ? null : Number(trimmed);
+    if (nextVal !== null && !Number.isFinite(nextVal)) return;
+    if ((product.sortOrder ?? null) === nextVal) return;
+    await api.patch(`/products/${product.id}/sort-order`, { sortOrder: nextVal });
+    load();
+  };
+
   return (
     <div>
       <div className="toolbar">
@@ -51,15 +60,28 @@ export default function Products() {
       <div className="card">
         <table>
           <thead>
-            <tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th></th></tr>
+            <tr><th>Serial</th><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th></th></tr>
           </thead>
           <tbody>
-            {loading && <tr><td colSpan={6} className="empty-state">Loading…</td></tr>}
+            {loading && <tr><td colSpan={7} className="empty-state">Loading…</td></tr>}
             {!loading && products.length === 0 && (
-              <tr><td colSpan={6} className="empty-state">No products yet. Add your first product.</td></tr>
+              <tr><td colSpan={7} className="empty-state">No products yet. Add your first product.</td></tr>
             )}
             {!loading && products.map((p) => (
               <tr key={p.id}>
+                <td style={{ width: 82 }}>
+                  <input
+                    key={`${p.id}-${p.sortOrder ?? 'empty'}`}
+                    type="number"
+                    min="1"
+                    defaultValue={p.sortOrder ?? ''}
+                    placeholder="—"
+                    aria-label={`Serial order for ${p.title}`}
+                    onBlur={(e) => handleSortOrderChange(p, e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                    style={{ width: 64, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 13 }}
+                  />
+                </td>
                 <td>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <div style={{ width: 42, height: 42, borderRadius: 8, overflow: 'hidden', background: '#f1f1f1', flexShrink: 0 }}>

@@ -31,6 +31,8 @@ const Product = sequelize.define('Product', {
   },
 
   status: { type: DataTypes.ENUM('active', 'draft', 'archived'), defaultValue: 'active' },
+  // Optional manual serial/display position (1, 2, 3...) set from admin; NULLs sort after numbered items.
+  sortOrder: { type: DataTypes.INTEGER, allowNull: true },
 
   // Short product demo clip shown floating on the product page. Same storage path
   // convention as images (served from /uploads/products/:filename, backed by stored_images).

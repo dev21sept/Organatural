@@ -12,6 +12,7 @@ router.get('/:id', productController.getOne);
 const uploadProductFiles = upload.fields([{ name: 'images', maxCount: 8 }, { name: 'video', maxCount: 1 }]);
 router.post('/', requireAdmin, uploadProductFiles, productController.create);
 router.put('/:id', requireAdmin, uploadProductFiles, productController.update);
+router.patch('/:id/sort-order', requireAdmin, productController.updateSortOrder);
 router.delete('/:id', requireAdmin, productController.remove);
 router.delete('/images/:imageId', requireAdmin, productController.removeImage);
 router.delete('/:id/video', requireAdmin, productController.removeVideo);

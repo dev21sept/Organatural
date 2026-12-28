@@ -26,7 +26,7 @@ api.interceptors.request.use((config) => {
 
 export const assetUrl = (path) => {
   if (!path) return '';
-  if (/^https?:\/\//.test(path)) return path;
+  if (/^(https?:|blob:|data:)/.test(path)) return path;
   return `${API_BASE_URL}${path}`;
 };
 

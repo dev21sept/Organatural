@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import api, { assetUrl } from '../api/client';
+import PhotoLightbox from '../../components/PhotoLightbox';
+
+const MAX_REVIEW_PHOTOS = 6;
 
 const INITIAL_FORM = {
   productId: '',
@@ -19,6 +22,11 @@ function toDateInputValue(value) {
   return `${y}-${m}-${day}`;
 }
 
+function getReviewPhotos(review) {
+  if (Array.isArray(review?.images) && review.images.length) return review.images;
+  return review?.image ? [review.image] : [];
+}
+
 export default function Reviews() {
   const [reviews, setReviews] = useState([]);
   const [products, setProducts] = useState([]);
@@ -26,12 +34,11 @@ export default function Reviews() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
-  const [existingImage, setExistingImage] = useState(null);
-  const [removeExistingImage, setRemoveExistingImage] = useState(false);
-  const [imageFile, setImageFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState('');
+  const [existingImages, setExistingImages] = useState([]);
+  const [newImages, setNewImages] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [lightbox, setLightbox] = useState(null);
 
   const fetchReviews = () => {
     api.get('/reviews').then((res) => setReviews(res.data)).finally(() => setLoading(false));
@@ -44,17 +51,15 @@ export default function Reviews() {
       .catch(() => setProducts([]));
   }, []);
 
-  const clearSelectedImage = () => {
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImageFile(null);
-    setImagePreview('');
+  const clearNewImages = (items) => {
+    items.forEach((item) => URL.revokeObjectURL(item.preview));
   };
 
   const openAddModal = () => {
-    clearSelectedImage();
+    clearNewImages(newImages);
+    setNewImages([]);
     setEditingId(null);
-    setExistingImage(null);
-    setRemoveExistingImage(false);
+    setExistingImages([]);
     setForm({
       ...INITIAL_FORM,
       productId: products[0]?.id ? String(products[0].id) : '',
@@ -64,10 +69,10 @@ export default function Reviews() {
   };
 
   const openEditModal = (r) => {
-    clearSelectedImage();
+    clearNewImages(newImages);
+    setNewImages([]);
     setEditingId(r.id);
-    setExistingImage(r.image || null);
-    setRemoveExistingImage(false);
+    setExistingImages(getReviewPhotos(r));
     setForm({
       productId: r.productId ? String(r.productId) : '',
       customerName: r.customerName || '',
@@ -80,31 +85,37 @@ export default function Reviews() {
   };
 
   const closeModal = () => {
-    clearSelectedImage();
+    clearNewImages(newImages);
+    setNewImages([]);
     setEditingId(null);
-    setExistingImage(null);
-    setRemoveExistingImage(false);
+    setExistingImages([]);
     setError('');
     setModalOpen(false);
   };
 
   const handleImageSelect = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
-    setRemoveExistingImage(false);
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
+    if (!files.length) return;
+    const remainingSlots = MAX_REVIEW_PHOTOS - (existingImages.length + newImages.length);
+    if (remainingSlots <= 0) return;
+    const picked = files.slice(0, remainingSlots).map((file) => ({
+      file,
+      preview: URL.createObjectURL(file),
+    }));
+    setNewImages((prev) => [...prev, ...picked]);
   };
 
-  const handleRemovePhoto = () => {
-    if (imageFile) {
-      clearSelectedImage();
-    } else if (existingImage) {
-      setExistingImage(null);
-      setRemoveExistingImage(true);
-    }
+  const removeExistingPhoto = (url) => {
+    setExistingImages((prev) => prev.filter((item) => item !== url));
+  };
+
+  const removeNewPhoto = (idx) => {
+    setNewImages((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.preview);
+      return prev.filter((_, i) => i !== idx);
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -118,8 +129,8 @@ export default function Reviews() {
       fd.append('rating', form.rating);
       fd.append('comment', form.comment.trim());
       if (form.date) fd.append('date', form.date);
-      if (imageFile) fd.append('image', imageFile);
-      if (editingId && removeExistingImage) fd.append('removeImage', 'true');
+      if (editingId) fd.append('keptImages', JSON.stringify(existingImages));
+      newImages.forEach((item) => fd.append('images', item.file));
 
       if (editingId) {
         await api.put(`/reviews/admin/${editingId}`, fd, {
@@ -147,7 +158,8 @@ export default function Reviews() {
     fetchReviews();
   };
 
-  const activePhotoSrc = imagePreview || (existingImage ? assetUrl(existingImage) : '');
+  const modalPhotos = [...existingImages, ...newImages.map((n) => n.preview)];
+  const totalSelected = modalPhotos.length;
 
   return (
     <div>
@@ -164,7 +176,7 @@ export default function Reviews() {
             <tr>
               <th>Product</th>
               <th>Customer</th>
-              <th>Photo</th>
+              <th>Photos</th>
               <th>Rating</th>
               <th>Comment</th>
               <th>Date</th>
@@ -176,34 +188,49 @@ export default function Reviews() {
             {!loading && reviews.length === 0 && (
               <tr><td colSpan={7} className="empty-state">No reviews yet</td></tr>
             )}
-            {!loading && reviews.map((r) => (
-              <tr key={r.id}>
-                <td>{r.Product?.title || '—'}</td>
-                <td>{r.customerName}</td>
-                <td>
-                  {r.image ? (
-                    <img
-                      src={assetUrl(r.image)}
-                      alt=""
-                      style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'cover', display: 'block', border: '1px solid #e3e4e6' }}
-                    />
-                  ) : '—'}
-                </td>
-                <td>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</td>
-                <td style={{ maxWidth: 260 }}>{r.comment || '—'}</td>
-                <td>{new Date(r.createdAt).toLocaleDateString('en-IN')}</td>
-                <td>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => openEditModal(r)}>
-                      Edit
-                    </button>
-                    <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDelete(r.id)}>
-                      Delete
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+            {!loading && reviews.map((r) => {
+              const photos = getReviewPhotos(r);
+              return (
+                <tr key={r.id}>
+                  <td>{r.Product?.title || '—'}</td>
+                  <td>{r.customerName}</td>
+                  <td>
+                    {photos.length ? (
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', maxWidth: 145 }}>
+                        {photos.map((url, idx) => (
+                          <button
+                            key={url + idx}
+                            type="button"
+                            onClick={() => setLightbox({ images: photos, index: idx })}
+                            style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+                            aria-label={`View review photo ${idx + 1}`}
+                          >
+                            <img
+                              src={assetUrl(url)}
+                              alt=""
+                              style={{ width: 40, height: 40, borderRadius: 6, objectFit: 'cover', display: 'block', border: '1px solid #e3e4e6' }}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    ) : '—'}
+                  </td>
+                  <td>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</td>
+                  <td style={{ maxWidth: 260 }}>{r.comment || '—'}</td>
+                  <td>{new Date(r.createdAt).toLocaleDateString('en-IN')}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => openEditModal(r)}>
+                        Edit
+                      </button>
+                      <button type="button" className="btn btn-danger btn-sm" onClick={() => handleDelete(r.id)}>
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -275,22 +302,51 @@ export default function Reviews() {
               </div>
 
               <div className="form-row">
-                <label>Review Photo (Optional)</label>
-                {activePhotoSrc ? (
-                  <div className="image-upload-grid" style={{ marginTop: 4 }}>
-                    <div className="image-thumb">
-                      <img src={activePhotoSrc} alt="Review preview" />
-                      <button type="button" className="remove-btn" onClick={handleRemovePhoto} aria-label="Remove photo">
+                <label>Review Photos (Optional, up to {MAX_REVIEW_PHOTOS})</label>
+                <div className="image-upload-grid" style={{ marginTop: 6 }}>
+                  {existingImages.map((url, idx) => (
+                    <div className="image-thumb" key={url + idx}>
+                      <img
+                        src={assetUrl(url)}
+                        alt={`Review photo ${idx + 1}`}
+                        onClick={() => setLightbox({ images: modalPhotos, index: idx })}
+                        style={{ cursor: 'pointer' }}
+                      />
+                      <button
+                        type="button"
+                        className="remove-btn"
+                        onClick={() => removeExistingPhoto(url)}
+                        aria-label="Remove photo"
+                      >
                         ×
                       </button>
                     </div>
-                  </div>
-                ) : (
-                  <label className="upload-box" style={{ width: '100%', height: 64, fontSize: 14, gap: 6, marginTop: 4 }}>
-                    + Upload Photo
-                    <input type="file" accept="image/*" hidden onChange={handleImageSelect} />
-                  </label>
-                )}
+                  ))}
+                  {newImages.map((item, idx) => (
+                    <div className="image-thumb" key={item.preview}>
+                      <img
+                        src={item.preview}
+                        alt={`New review photo ${idx + 1}`}
+                        onClick={() => setLightbox({ images: modalPhotos, index: existingImages.length + idx })}
+                        style={{ cursor: 'pointer' }}
+                      />
+                      <button
+                        type="button"
+                        className="remove-btn"
+                        onClick={() => removeNewPhoto(idx)}
+                        aria-label="Remove photo"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                  {totalSelected < MAX_REVIEW_PHOTOS && (
+                    <label className="upload-box" title="Add photos">
+                      +
+                      <input type="file" accept="image/*" multiple hidden onChange={handleImageSelect} />
+                    </label>
+                  )}
+                </div>
               </div>
 
               {error && <div className="error-text">{error}</div>}
@@ -307,6 +363,13 @@ export default function Reviews() {
           </div>
         </div>
       )}
+
+      <PhotoLightbox
+        images={lightbox?.images || []}
+        index={lightbox?.index || 0}
+        onIndexChange={(idx) => setLightbox((prev) => (prev ? { ...prev, index: idx } : prev))}
+        onClose={() => setLightbox(null)}
+      />
     </div>
   );
 }

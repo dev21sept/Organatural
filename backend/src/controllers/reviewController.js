@@ -1,10 +1,37 @@
-const { fn, col } = require('sequelize');
+const { Op, fn, col } = require('sequelize');
 const { Review, Product, Order, OrderItem, Customer } = require('../models');
 const sequelize = require('../config/db');
 const { deleteStoredImagesByUrls } = require('../middleware/upload');
 const { seedReviews } = require('../utils/seedMoreReviews');
 
 const SEED_FLAG_KEY = 'bulk_reviews_seed_v1';
+
+function collectUploadedImageUrls(req) {
+  const files = [
+    ...(req.files?.images || []),
+    ...(req.files?.image || []),
+    ...(req.file ? [req.file] : []),
+  ];
+  return files.map((file) => `/uploads/products/${file.filename}`);
+}
+
+function getReviewImageUrls(review) {
+  const list = Array.isArray(review.images) ? review.images : [];
+  const merged = list.length ? list : (review.image ? [review.image] : []);
+  return [...new Set(merged.filter(Boolean))];
+}
+
+async function hasOrderedProduct(customerId, productId) {
+  const purchased = await OrderItem.findOne({
+    where: { productId },
+    include: [{
+      model: Order,
+      where: { customerId, status: { [Op.ne]: 'cancelled' } },
+      required: true,
+    }],
+  }).catch(() => null);
+  return Boolean(purchased);
+}
 
 exports.listForProduct = async (req, res) => {
   const { productId } = req.params;
@@ -38,6 +65,25 @@ exports.listAll = async (req, res) => {
   res.json(reviews);
 };
 
+exports.eligibility = async (req, res) => {
+  try {
+    const { productId } = req.params;
+    const customerId = req.user.id;
+    const [purchased, existing] = await Promise.all([
+      hasOrderedProduct(customerId, productId),
+      Review.findOne({ where: { productId, customerId } }),
+    ]);
+    const alreadyReviewed = Boolean(existing);
+    res.json({
+      purchased,
+      alreadyReviewed,
+      canReview: purchased && !alreadyReviewed,
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to check review eligibility', error: err.message });
+  }
+};
+
 exports.create = async (req, res) => {
   try {
     const { productId, rating, comment } = req.body;
@@ -46,16 +92,18 @@ exports.create = async (req, res) => {
     const product = await Product.findByPk(productId);
     if (!product) return res.status(404).json({ message: 'Product not found' });
 
+    const purchased = await hasOrderedProduct(customerId, productId);
+    if (!purchased) {
+      return res.status(403).json({
+        message: 'Only customers who have ordered this product from our website can write a review',
+      });
+    }
+
     const existing = await Review.findOne({ where: { productId, customerId } });
     if (existing) return res.status(409).json({ message: 'You have already reviewed this product' });
 
-    // Verified purchase check: customer must have an order containing this product
-    const purchased = await OrderItem.findOne({
-      where: { productId },
-      include: [{ model: Order, where: { customerId }, required: true }],
-    }).catch(() => null);
-
     const customer = await Customer.findByPk(customerId);
+    const uploaded = collectUploadedImageUrls(req);
 
     const review = await Review.create({
       productId,
@@ -63,9 +111,11 @@ exports.create = async (req, res) => {
       customerName: customer ? `${customer.firstName} ${customer.lastName || ''}`.trim() : 'Customer',
       rating: Math.min(5, Math.max(1, Number(rating))),
       comment,
+      image: uploaded[0] || null,
+      images: uploaded.length ? uploaded : null,
     });
 
-    res.status(201).json({ ...review.toJSON(), verifiedPurchase: Boolean(purchased) });
+    res.status(201).json({ ...review.toJSON(), verifiedPurchase: true });
   } catch (err) {
     res.status(500).json({ message: 'Failed to submit review', error: err.message });
   }
@@ -94,6 +144,7 @@ exports.adminCreate = async (req, res) => {
     // Lets the admin backdate a review (e.g. one a customer actually sent weeks ago over
     // WhatsApp) instead of it always showing today's date.
     const createdAt = parseReviewDate(date);
+    const uploaded = collectUploadedImageUrls(req);
 
     const review = await Review.create({
       productId,
@@ -101,7 +152,8 @@ exports.adminCreate = async (req, res) => {
       customerName: String(customerName).trim(),
       rating: Math.min(5, Math.max(1, Number(rating))),
       comment: comment || null,
-      image: req.file ? `/uploads/products/${req.file.filename}` : null,
+      image: uploaded[0] || null,
+      images: uploaded.length ? uploaded : null,
       ...(createdAt ? { createdAt, updatedAt: createdAt } : {}),
     });
 
@@ -117,7 +169,7 @@ exports.adminUpdate = async (req, res) => {
     const review = await Review.findByPk(req.params.id);
     if (!review) return res.status(404).json({ message: 'Review not found' });
 
-    const { productId, customerName, rating, comment, date, removeImage } = req.body;
+    const { productId, customerName, rating, comment, date, removeImage, keptImages } = req.body;
 
     if (productId) {
       const product = await Product.findByPk(productId);
@@ -134,17 +186,30 @@ exports.adminUpdate = async (req, res) => {
       review.comment = comment ? String(comment).trim() : null;
     }
 
-    let oldImageToDelete = null;
-    if (req.file) {
-      oldImageToDelete = review.image;
-      review.image = `/uploads/products/${req.file.filename}`;
-    } else if (removeImage === 'true' && review.image) {
-      oldImageToDelete = review.image;
-      review.image = null;
+    const currentImages = getReviewImageUrls(review);
+    const uploaded = collectUploadedImageUrls(req);
+    let kept = currentImages;
+    if (keptImages !== undefined) {
+      try {
+        const parsed = typeof keptImages === 'string' ? JSON.parse(keptImages) : keptImages;
+        kept = Array.isArray(parsed) ? parsed.filter((u) => currentImages.includes(u)) : [];
+      } catch {
+        kept = [];
+      }
+    } else if (removeImage === 'true') {
+      kept = [];
+    } else if (uploaded.length && !Array.isArray(req.files?.images)) {
+      // Legacy single-file client without keptImages replaces existing single image
+      kept = [];
     }
 
+    const nextImages = [...new Set([...kept, ...uploaded])];
+    const removedUrls = currentImages.filter((u) => !nextImages.includes(u));
+    review.images = nextImages.length ? nextImages : null;
+    review.image = nextImages[0] || null;
+
     await review.save();
-    if (oldImageToDelete) await deleteStoredImagesByUrls(oldImageToDelete);
+    if (removedUrls.length) await deleteStoredImagesByUrls(removedUrls);
 
     const parsedDate = parseReviewDate(date);
     if (parsedDate) {
@@ -194,8 +259,8 @@ exports.seedBulk = async (req, res) => {
 exports.remove = async (req, res) => {
   const review = await Review.findByPk(req.params.id);
   if (!review) return res.status(404).json({ message: 'Review not found' });
-  const imageUrl = review.image;
+  const imageUrls = getReviewImageUrls(review);
   await review.destroy();
-  if (imageUrl) await deleteStoredImagesByUrls(imageUrl);
+  if (imageUrls.length) await deleteStoredImagesByUrls(imageUrls);
   res.json({ message: 'Review deleted' });
 };

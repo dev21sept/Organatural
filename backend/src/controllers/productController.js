@@ -1,6 +1,14 @@
-const { Op } = require('sequelize');
+const { Op, literal } = require('sequelize');
 const { Product, ProductImage, Category } = require('../models');
 const { deleteStoredImagesByUrls } = require('../middleware/upload');
+
+function parseSortOrder(raw) {
+  if (raw === undefined) return undefined;
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? Math.trunc(num) : null;
+}
 
 function slugify(text) {
   return text
@@ -47,7 +55,12 @@ exports.list = async (req, res) => {
         { model: ProductImage, as: 'images' },
         { model: Category, as: 'category' },
       ],
-      order: [['createdAt', 'DESC'], [{ model: ProductImage, as: 'images' }, 'position', 'ASC']],
+      order: [
+        [literal('CASE WHEN sortOrder IS NULL THEN 1 ELSE 0 END'), 'ASC'],
+        ['sortOrder', 'ASC'],
+        ['createdAt', 'DESC'],
+        [{ model: ProductImage, as: 'images' }, 'position', 'ASC'],
+      ],
       limit: Number(limit),
       offset,
       distinct: true,
@@ -96,7 +109,7 @@ exports.create = async (req, res) => {
   try {
     const {
       title, description, categoryId, price, discountPrice,
-      sku, stock, weight, length, width, height, status,
+      sku, stock, weight, length, width, height, status, sortOrder,
     } = req.body;
 
     let slug = slugify(title);
@@ -108,7 +121,9 @@ exports.create = async (req, res) => {
       price, discountPrice: discountPrice || null,
       sku, stock: stock || 0, weight, length, width, height,
       variants: parseVariants(req.body.variants) ?? null,
-      status: status || 'active', slug,
+      status: status || 'active',
+      sortOrder: parseSortOrder(sortOrder) ?? null,
+      slug,
     });
 
     if (req.files?.images?.length) {
@@ -139,7 +154,7 @@ exports.update = async (req, res) => {
 
     const {
       title, description, categoryId, price, discountPrice,
-      sku, stock, weight, length, width, height, status,
+      sku, stock, weight, length, width, height, status, sortOrder,
     } = req.body;
 
     if (title && title !== product.title) {
@@ -149,6 +164,7 @@ exports.update = async (req, res) => {
       product.slug = slug;
     }
 
+    const parsedSortOrder = parseSortOrder(sortOrder);
     Object.assign(product, {
       title: title ?? product.title,
       description: description ?? product.description,
@@ -162,6 +178,7 @@ exports.update = async (req, res) => {
       width: width ?? product.width,
       height: height ?? product.height,
       status: status ?? product.status,
+      ...(parsedSortOrder !== undefined ? { sortOrder: parsedSortOrder } : {}),
     });
     const variants = parseVariants(req.body.variants);
     if (variants !== undefined) product.variants = variants;
@@ -188,6 +205,18 @@ exports.update = async (req, res) => {
     res.json(full);
   } catch (err) {
     res.status(500).json({ message: 'Failed to update product', error: err.message });
+  }
+};
+
+exports.updateSortOrder = async (req, res) => {
+  try {
+    const product = await Product.findByPk(req.params.id);
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+    product.sortOrder = parseSortOrder(req.body.sortOrder) ?? null;
+    await product.save();
+    res.json({ id: product.id, sortOrder: product.sortOrder });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update product order', error: err.message });
   }
 };
 

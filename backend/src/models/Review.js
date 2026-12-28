@@ -10,6 +10,22 @@ const Review = sequelize.define('Review', {
   rating: { type: DataTypes.INTEGER, allowNull: false, validate: { min: 1, max: 5 } },
   comment: { type: DataTypes.TEXT, allowNull: true },
   image: { type: DataTypes.STRING, allowNull: true },
+  images: {
+    type: DataTypes.JSON,
+    allowNull: true,
+    get() {
+      const raw = this.getDataValue('images');
+      if (typeof raw === 'string') {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        } catch { /* fall through */ }
+      }
+      if (Array.isArray(raw)) return raw;
+      const single = this.getDataValue('image');
+      return single ? [single] : [];
+    },
+  },
 }, {
   tableName: 'reviews',
   timestamps: true,

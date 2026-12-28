@@ -4,7 +4,7 @@ import api, { assetUrl } from '../api/client';
 
 const EMPTY = {
   title: '', description: '', categoryId: '', price: '', discountPrice: '',
-  sku: '', stock: '', weight: '', length: '', width: '', height: '', status: 'active',
+  sku: '', stock: '', weight: '', length: '', width: '', height: '', status: 'active', sortOrder: '',
 };
 
 // Optional numeric/FK fields must not be sent as "" in FormData because the backend
@@ -42,6 +42,7 @@ export default function ProductForm() {
         price: p.price || '', discountPrice: p.discountPrice || '', sku: p.sku || '',
         stock: p.stock ?? '', weight: p.weight || '', length: p.length || '',
         width: p.width || '', height: p.height || '', status: p.status || 'active',
+        sortOrder: p.sortOrder ?? '',
       });
       setVariants(Array.isArray(p.variants) ? p.variants.map((v) => ({
         name: v.name || '', price: v.price ?? '', discountPrice: v.discountPrice ?? '', weight: v.weight ?? '',
@@ -241,13 +242,28 @@ export default function ProductForm() {
 
           <div>
             <div className="card card-pad">
-              <h3 className="section-title">Status</h3>
+              <h3 className="section-title">Status &amp; Display Order</h3>
               <div className="form-row">
+                <label>Status</label>
                 <select name="status" value={form.status} onChange={handleChange}>
                   <option value="active">Active</option>
                   <option value="draft">Draft</option>
                   <option value="archived">Archived</option>
                 </select>
+              </div>
+              <div className="form-row">
+                <label>Serial / Display Order</label>
+                <input
+                  type="number"
+                  min="1"
+                  name="sortOrder"
+                  value={form.sortOrder}
+                  onChange={handleChange}
+                  placeholder="1, 2, 3… (optional)"
+                />
+                <small style={{ color: '#777', display: 'block', marginTop: 4 }}>
+                  Products with 1, 2, 3… appear in that exact order on the store.
+                </small>
               </div>
             </div>
 
