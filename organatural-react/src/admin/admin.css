@@ -195,6 +195,40 @@
   display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text-muted); font-size: 24px;
 }
 
+.admin-app .drag-handle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #8c9196;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.admin-app .drag-handle-btn:hover:not(:disabled) {
+  background: #f1f2f4;
+  color: var(--text);
+}
+.admin-app .drag-handle-btn:active:not(:disabled) {
+  cursor: grabbing;
+}
+.admin-app .drag-handle-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.admin-app tr.product-row-dragging {
+  background: #eef3f0 !important;
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+.admin-app tr.product-row-dragging td {
+  background: transparent !important;
+}
+
 .admin-app .pagination {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: 12px; margin-top: 16px;

@@ -76,6 +76,13 @@ async function runOneOffMigrations() {
     await sequelize.query('ALTER TABLE products ADD COLUMN sortOrder INT NULL');
     console.log('[migrate] products.sortOrder added.');
   }
+
+  // Best seller badge toggle on products (pre-enabled once for Dryfruits Mix).
+  if (!(await columnExists('products', 'isBestSeller'))) {
+    await sequelize.query('ALTER TABLE products ADD COLUMN isBestSeller TINYINT(1) NOT NULL DEFAULT 0');
+    await sequelize.query("UPDATE products SET isBestSeller = 1 WHERE slug = 'dryfruits-mix-no-preservatives'");
+    console.log('[migrate] products.isBestSeller added.');
+  }
 }
 
 async function start() {

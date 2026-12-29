@@ -1909,6 +1909,24 @@ h4,
   top: 12px;
 }
 
+.product-card .badge-best-seller {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin-bottom: 6px;
+  background: linear-gradient(135deg, #e74228 0%, #c92613 100%);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(201, 38, 19, 0.22);
+  line-height: 1.25;
+}
+
 /* Skeleton loader */
 .skeleton-card {
   background: var(--bg-card);
@@ -4378,6 +4396,12 @@ h4,
   .product-card .badge-gift {
     top: 10px;
     padding: 3px 8px 3px 16px;
+  }
+
+  .product-card .badge-best-seller {
+    font-size: 9.5px;
+    padding: 2.5px 7px;
+    margin-bottom: 4px;
   }
 
   .product-card .badge-gift-packed {

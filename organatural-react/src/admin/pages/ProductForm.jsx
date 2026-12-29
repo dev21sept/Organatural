@@ -4,7 +4,7 @@ import api, { assetUrl } from '../api/client';
 
 const EMPTY = {
   title: '', description: '', categoryId: '', price: '', discountPrice: '',
-  sku: '', stock: '', weight: '', length: '', width: '', height: '', status: 'active', sortOrder: '',
+  sku: '', stock: '', weight: '', length: '', width: '', height: '', status: 'active', sortOrder: '', isBestSeller: false,
 };
 
 // Optional numeric/FK fields must not be sent as "" in FormData because the backend
@@ -43,6 +43,7 @@ export default function ProductForm() {
         stock: p.stock ?? '', weight: p.weight || '', length: p.length || '',
         width: p.width || '', height: p.height || '', status: p.status || 'active',
         sortOrder: p.sortOrder ?? '',
+        isBestSeller: Boolean(p.isBestSeller ?? (p.slug === 'dryfruits-mix-no-preservatives')),
       });
       setVariants(Array.isArray(p.variants) ? p.variants.map((v) => ({
         name: v.name || '', price: v.price ?? '', discountPrice: v.discountPrice ?? '', weight: v.weight ?? '',
@@ -52,7 +53,10 @@ export default function ProductForm() {
     });
   }, [id, isEdit]);
 
-  const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  const handleChange = (e) => {
+    const val = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    setForm({ ...form, [e.target.name]: val });
+  };
 
   const updateVariant = (idx, key, value) =>
     setVariants((prev) => prev.map((v, i) => (i === idx ? { ...v, [key]: value } : v)));
@@ -264,6 +268,18 @@ export default function ProductForm() {
                 <small style={{ color: '#777', display: 'block', marginTop: 4 }}>
                   Products with 1, 2, 3… appear in that exact order on the store.
                 </small>
+              </div>
+              <div className="form-row" style={{ marginTop: 12 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 500 }}>
+                  <input
+                    type="checkbox"
+                    name="isBestSeller"
+                    checked={Boolean(form.isBestSeller)}
+                    onChange={handleChange}
+                    style={{ width: 16, height: 16, margin: 0 }}
+                  />
+                  Show “Best seller” badge on card
+                </label>
               </div>
             </div>
 

@@ -9,6 +9,20 @@ function formatMoney(n) {
   return `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
+function formatOrderDate(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-IN');
+}
+
+function formatOrderTime(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+}
+
 export default function Orders() {
   const [orders, setOrders] = useState([]);
   const [search, setSearch] = useState('');
@@ -59,7 +73,7 @@ export default function Orders() {
         <table>
           <thead>
             <tr>
-              <th>Order #</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Shipping</th><th>Date</th><th></th>
+              <th>Order #</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Shipping</th><th>Date &amp; Time</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -93,7 +107,10 @@ export default function Orders() {
                   )}
                   {(!o.shipmozoStatus || o.shipmozoStatus === 'not_pushed') && <span style={{ color: '#aaa' }}>—</span>}
                 </td>
-                <td>{new Date(o.createdAt).toLocaleDateString('en-IN')}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <div>{formatOrderDate(o.createdAt)}</div>
+                  <div style={{ color: '#777', fontSize: 12 }}>{formatOrderTime(o.createdAt)}</div>
+                </td>
                 <td><button className="btn btn-outline btn-sm" onClick={() => setSelected(o)}>View</button></td>
               </tr>
             ))}
@@ -113,8 +130,13 @@ export default function Orders() {
       {selected && (
         <div className="modal-overlay" onClick={() => setSelected(null)}>
           <div className="modal" style={{ width: 480 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginTop: 0 }}>{selected.orderNumber}</h3>
-            <StatusBadge status={selected.status} />
+            <h3 style={{ marginTop: 0, marginBottom: 6 }}>{selected.orderNumber}</h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <StatusBadge status={selected.status} />
+              <span style={{ color: '#777', fontSize: 13 }}>
+                {formatOrderDate(selected.createdAt)} · {formatOrderTime(selected.createdAt)}
+              </span>
+            </div>
             <div style={{ margin: '14px 0', fontSize: 14 }}>
               <div><strong>{selected.customerName}</strong></div>
               <div style={{ color: '#777' }}>{selected.customerEmail} · {selected.customerPhone}</div>

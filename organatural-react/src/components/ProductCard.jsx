@@ -60,6 +60,7 @@ export default function ProductCard({ product, giftPacked = false, giftJustOpene
   const soldOut = product.stock !== undefined && product.stock <= 0;
   const discountPct = was && was > now ? Math.round(((was - now) / was) * 100) : 0;
   const wishlisted = isWishlisted(product.id);
+  const bestSeller = Boolean(product.isBestSeller ?? (product.slug === 'dryfruits-mix-no-preservatives'));
 
   const handleQuickAdd = (e) => {
     e.preventDefault();
@@ -102,6 +103,9 @@ export default function ProductCard({ product, giftPacked = false, giftJustOpene
       </button>
 
       <div className="card-info">
+        {bestSeller && (
+          <span className="badge-best-seller">★ Best Seller</span>
+        )}
         <Link to={`/products/${product.slug}`}>
           <h3>{product.title}</h3>
         </Link>

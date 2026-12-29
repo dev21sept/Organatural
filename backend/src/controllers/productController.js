@@ -1,5 +1,5 @@
 const { Op, literal } = require('sequelize');
-const { Product, ProductImage, Category } = require('../models');
+const { Product, ProductImage, Category, sequelize } = require('../models');
 const { deleteStoredImagesByUrls } = require('../middleware/upload');
 
 function parseSortOrder(raw) {
@@ -8,6 +8,12 @@ function parseSortOrder(raw) {
   if (!trimmed) return null;
   const num = Number(trimmed);
   return Number.isFinite(num) ? Math.trunc(num) : null;
+}
+
+function parseBooleanFlag(raw) {
+  if (raw === undefined) return undefined;
+  if (typeof raw === 'boolean') return raw;
+  return String(raw).trim().toLowerCase() === 'true' || String(raw).trim() === '1';
 }
 
 function slugify(text) {
@@ -109,7 +115,7 @@ exports.create = async (req, res) => {
   try {
     const {
       title, description, categoryId, price, discountPrice,
-      sku, stock, weight, length, width, height, status, sortOrder,
+      sku, stock, weight, length, width, height, status, sortOrder, isBestSeller,
     } = req.body;
 
     let slug = slugify(title);
@@ -123,6 +129,7 @@ exports.create = async (req, res) => {
       variants: parseVariants(req.body.variants) ?? null,
       status: status || 'active',
       sortOrder: parseSortOrder(sortOrder) ?? null,
+      isBestSeller: parseBooleanFlag(isBestSeller) ?? false,
       slug,
     });
 
@@ -154,7 +161,7 @@ exports.update = async (req, res) => {
 
     const {
       title, description, categoryId, price, discountPrice,
-      sku, stock, weight, length, width, height, status, sortOrder,
+      sku, stock, weight, length, width, height, status, sortOrder, isBestSeller,
     } = req.body;
 
     if (title && title !== product.title) {
@@ -165,6 +172,7 @@ exports.update = async (req, res) => {
     }
 
     const parsedSortOrder = parseSortOrder(sortOrder);
+    const parsedBestSeller = parseBooleanFlag(isBestSeller);
     Object.assign(product, {
       title: title ?? product.title,
       description: description ?? product.description,
@@ -179,6 +187,7 @@ exports.update = async (req, res) => {
       height: height ?? product.height,
       status: status ?? product.status,
       ...(parsedSortOrder !== undefined ? { sortOrder: parsedSortOrder } : {}),
+      ...(parsedBestSeller !== undefined ? { isBestSeller: parsedBestSeller } : {}),
     });
     const variants = parseVariants(req.body.variants);
     if (variants !== undefined) product.variants = variants;
@@ -205,6 +214,30 @@ exports.update = async (req, res) => {
     res.json(full);
   } catch (err) {
     res.status(500).json({ message: 'Failed to update product', error: err.message });
+  }
+};
+
+exports.reorder = async (req, res) => {
+  try {
+    const rawIds = Array.isArray(req.body?.orderedIds) ? req.body.orderedIds : [];
+    const orderedIds = rawIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0);
+    if (!orderedIds.length) {
+      return res.status(400).json({ message: 'orderedIds array is required' });
+    }
+    const offset = Math.max(0, Math.trunc(Number(req.body?.offset) || 0));
+
+    await sequelize.transaction(async (t) => {
+      for (let idx = 0; idx < orderedIds.length; idx += 1) {
+        await Product.update(
+          { sortOrder: offset + idx + 1 },
+          { where: { id: orderedIds[idx] }, transaction: t }
+        );
+      }
+    });
+
+    res.json({ message: 'Product order updated', orderedIds });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to reorder products', error: err.message });
   }
 };
 
