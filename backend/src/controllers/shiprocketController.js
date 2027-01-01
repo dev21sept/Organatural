@@ -12,7 +12,11 @@ const path = require('path');
 const crypto = require('crypto');
 const { sequelize, Order, OrderItem, Product, Customer } = require('../models');
 const shiprocketClient = require('../config/shiprocketClient');
-const { getVariantId, parseVariantId, effectiveVariants } = require('../utils/shiprocketCatalog');
+const {
+  parseVariantId,
+  findVariantByShiprocketId,
+  findVariantForCheckout,
+} = require('../utils/shiprocketCatalog');
 const { sendMail } = require('../utils/mailer');
 const { generateInvoiceBuffer } = require('../utils/invoice');
 const { pushOrderToShipmozo } = require('../services/shipmozoShipping');
@@ -177,9 +181,9 @@ exports.handleWebhook = async (req, res) => {
     }, { transaction: t });
 
     const itemRows = cartItems.map((item) => {
-      const { productId, index } = parseVariantId(item.variant_id);
+      const { productId } = parseVariantId(item.variant_id);
       const product = productsById.get(productId);
-      const variant = product ? effectiveVariants(product)[index] : null;
+      const variant = findVariantByShiprocketId(product, item.variant_id);
       const unitPrice = variant ? Number(variant.discountPrice ?? variant.price ?? 0) : 0;
       return {
         orderId: order.id,
@@ -277,10 +281,8 @@ exports.createCheckoutToken = async (req, res) => {
     const cartItems = items.map((item) => {
       const product = byId.get(item.productId);
       if (!product) throw Object.assign(new Error(`Product ${item.productId} not found`), { status: 404 });
-      const variants = effectiveVariants(product);
-      const index = item.variant ? variants.findIndex((v) => v.name === item.variant) : 0;
-      const variantIndex = index === -1 ? 0 : index;
-      return { variant_id: String(getVariantId(product.id, variantIndex)), quantity: Number(item.quantity) || 1 };
+      const { variantId } = findVariantForCheckout(product, item.variant);
+      return { variant_id: variantId, quantity: Number(item.quantity) || 1 };
     });
 
     const result = await shiprocketClient.post('/api/v1/access-token/checkout', {

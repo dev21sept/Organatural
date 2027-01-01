@@ -1,6 +1,7 @@
 const { Op, literal } = require('sequelize');
 const { Product, ProductImage, Category, sequelize } = require('../models');
 const { deleteStoredImagesByUrls } = require('../middleware/upload');
+const { ensureVariantIds } = require('../utils/shiprocketCatalog');
 
 function parseSortOrder(raw) {
   if (raw === undefined) return undefined;
@@ -36,12 +37,16 @@ function parseVariants(raw) {
   if (!Array.isArray(list)) return null;
   const clean = list
     .filter((v) => v && String(v.name || '').trim() && Number(v.price) > 0)
-    .map((v) => ({
-      name: String(v.name).trim(),
-      price: Number(v.price),
-      discountPrice: v.discountPrice ? Number(v.discountPrice) : null,
-      weight: v.weight ? Number(v.weight) : null,
-    }));
+    .map((v) => {
+      const variantId = Number(v.variantId);
+      return {
+        name: String(v.name).trim(),
+        price: Number(v.price),
+        discountPrice: v.discountPrice ? Number(v.discountPrice) : null,
+        weight: v.weight ? Number(v.weight) : null,
+        ...(Number.isInteger(variantId) && variantId > 0 ? { variantId } : {}),
+      };
+    });
   return clean.length ? clean : null;
 }
 
@@ -133,6 +138,11 @@ exports.create = async (req, res) => {
       slug,
     });
 
+    if (product.variants?.length) {
+      product.variants = ensureVariantIds(product.id, product.variants);
+      await product.save();
+    }
+
     if (req.files?.images?.length) {
       const images = req.files.images.map((file, idx) => ({
         productId: product.id,
@@ -189,8 +199,13 @@ exports.update = async (req, res) => {
       ...(parsedSortOrder !== undefined ? { sortOrder: parsedSortOrder } : {}),
       ...(parsedBestSeller !== undefined ? { isBestSeller: parsedBestSeller } : {}),
     });
+    const priorIds = (Array.isArray(product.variants) ? product.variants : [])
+      .map((v) => Number(v?.variantId))
+      .filter((n) => Number.isInteger(n) && n > 0);
     const variants = parseVariants(req.body.variants);
-    if (variants !== undefined) product.variants = variants;
+    if (variants !== undefined) {
+      product.variants = variants ? ensureVariantIds(product.id, variants, priorIds) : null;
+    }
     await product.save();
 
     if (req.files?.images?.length) {

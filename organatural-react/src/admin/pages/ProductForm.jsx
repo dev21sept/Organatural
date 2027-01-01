@@ -13,6 +13,17 @@ const OPTIONAL_NUMERIC_FIELDS = new Set([
   'categoryId', 'discountPrice', 'weight', 'length', 'width', 'height',
 ]);
 
+function toVariantFormRows(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((v) => ({
+    name: v.name || '',
+    price: v.price ?? '',
+    discountPrice: v.discountPrice ?? '',
+    weight: v.weight ?? '',
+    ...(v.variantId ? { variantId: v.variantId } : {}),
+  }));
+}
+
 export default function ProductForm() {
   const { id } = useParams();
   const isEdit = Boolean(id);
@@ -45,9 +56,7 @@ export default function ProductForm() {
         sortOrder: p.sortOrder ?? '',
         isBestSeller: Boolean(p.isBestSeller ?? (p.slug === 'dryfruits-mix-no-preservatives')),
       });
-      setVariants(Array.isArray(p.variants) ? p.variants.map((v) => ({
-        name: v.name || '', price: v.price ?? '', discountPrice: v.discountPrice ?? '', weight: v.weight ?? '',
-      })) : []);
+      setVariants(toVariantFormRows(p.variants));
       setExistingImages(p.images || []);
       setExistingVideo(p.video || null);
     });
@@ -114,10 +123,11 @@ export default function ProductForm() {
       newImages.forEach((file) => fd.append('images', file));
       if (newVideo) fd.append('video', newVideo);
 
-      if (isEdit) {
-        await api.put(`/products/${id}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-      } else {
-        await api.post('/products', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      const savedRes = isEdit
+        ? await api.put(`/products/${id}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+        : await api.post('/products', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      if (isEdit && Array.isArray(savedRes.data?.variants)) {
+        setVariants(toVariantFormRows(savedRes.data.variants));
       }
       setSavedPopup({
         title: isEdit ? 'Product Updated!' : 'Product Saved!',

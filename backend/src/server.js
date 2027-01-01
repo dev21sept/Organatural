@@ -1,7 +1,8 @@
 require('dotenv').config();
 const app = require('./app');
 const sequelize = require('./config/db');
-require('./models');
+const { Product } = require('./models');
+const { ensureVariantIds } = require('./utils/shiprocketCatalog');
 
 const PORT = process.env.PORT || 5000;
 
@@ -82,6 +83,17 @@ async function runOneOffMigrations() {
     await sequelize.query('ALTER TABLE products ADD COLUMN isBestSeller TINYINT(1) NOT NULL DEFAULT 0');
     await sequelize.query("UPDATE products SET isBestSeller = 1 WHERE slug = 'dryfruits-mix-no-preservatives'");
     console.log('[migrate] products.isBestSeller added.');
+  }
+
+  // Lock persistent Shiprocket variantId on existing product variants so reordering never swaps prices.
+  const allProducts = await Product.findAll();
+  for (const product of allProducts) {
+    if (!Array.isArray(product.variants) || !product.variants.length) continue;
+    const missingId = product.variants.some((v) => !Number.isInteger(Number(v?.variantId)) || Number(v.variantId) <= 0);
+    if (!missingId) continue;
+    product.variants = ensureVariantIds(product.id, product.variants);
+    await product.save();
+    console.log(`[migrate] Locked persistent variantIds for product ${product.id}.`);
   }
 }
 
